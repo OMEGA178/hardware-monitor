@@ -4,6 +4,8 @@
 
 A desktop widget for [end4-pC](https://github.com/pctrade/end4-pC): CPU, GPU, RAM, disks, network, per-thread load, fans and temperatures.
 
+The gauges animate at 24 Hz and readings arrive twice per second. The per-thread CPU bars show a percentage, and their height uses a square-root scale so that low loads stay visible.
+
 ![Hardware monitor](docs/monitor-en.png)
 
 *Network, partition and process data in the screenshot are examples.*

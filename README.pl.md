@@ -4,6 +4,8 @@
 
 Widżet pulpitu dla [end4-pC](https://github.com/pctrade/end4-pC): procesor, karta graficzna, RAM, dyski, sieć, obciążenie każdego wątku, wentylatory i temperatury.
 
+Wskaźniki animują się w 24 Hz, odczyty przychodzą 2 razy na sekundę. Słupki wątków procesora pokazują procent, a ich wysokość ma skalę pierwiastkową, żeby małe obciążenia były widoczne.
+
 ![Monitor sprzętu](docs/monitor-pl.png)
 
 *Sieć, partycje i procesy na zrzucie to dane przykładowe.*

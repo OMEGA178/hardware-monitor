@@ -50,4 +50,8 @@ var t = {
     sinceBoot: "Od startu ↓ / ↑",
     simple: "Widżet prosty",
     advanced: "Widżet zaawansowany",
+    recMenu: "Menu",
+    recCompare: "Porównaj",
+    recStart: "Nagrywaj",
+    recStop: "Zatrzymaj",
 }

@@ -60,6 +60,24 @@ WidgetCard {
         }
     }
 
+    // the icon shows only when the recorder is installed
+    readonly property string recorderDir: Quickshell.env("HOME") + "/pomiary"
+    property bool hasRecorder: false
+    Process {
+        running: true
+        command: ["test", "-f", root.recorderDir + "/menu.sh"]
+        onExited: code => root.hasRecorder = code === 0
+    }
+
+    property bool recording: false
+    Process {
+        id: recordingCheck
+        command: ["systemctl", "--user", "is-active", "-q", "pomiary"]
+        onExited: code => root.recording = code === 0
+    }
+    Timer { interval: 2000; repeat: true; triggeredOnStart: true; running: root.visible && root.hasRecorder; onTriggered: recordingCheck.running = true }
+    function recorder(action) { Quickshell.execDetached(["sh", root.recorderDir + "/menu.sh"].concat(action ? [action] : [])) }
+
     component Panel: Rectangle {
         default property alias content: inner.data
         property string title
@@ -320,6 +338,36 @@ WidgetCard {
                 Row2 { name: root.t.fan; value: root.d?.gpu ? root.f(root.d.gpu.fan) + " " + root.t.rpm + " (" + root.f(root.d.gpu.pwm) + "%)" : "–" }
                 Row2 { name: "PCIe"; value: root.d?.gpu?.pcie ?? "–" }
                 Row2 { name: root.t.igpu; value: root.f(root.d?.igpuTemp) + " °C" }
+                RowLayout {
+                    visible: root.hasRecorder
+                    Layout.fillWidth: true
+                    Layout.topMargin: 10
+                    spacing: 6
+                    Repeater {
+                        model: [
+                            { icon: root.recording ? "stop_circle" : "fiber_manual_record", label: root.recording ? root.t.recStop : root.t.recStart, action: "record" },
+                            { icon: "compare_arrows", label: root.t.recCompare, action: "compare" },
+                            { icon: "menu", label: root.t.recMenu, action: "" }
+                        ]
+                        delegate: RippleButton {
+                            id: button
+                            required property var modelData
+                            Layout.fillWidth: true
+                            Layout.preferredWidth: 1
+                            implicitHeight: 52
+                            buttonRadius: 14
+                            colBackground: root.track
+                            onClicked: {
+                                if (modelData.action !== "record") root.recorder(modelData.action)
+                                else Quickshell.execDetached(["python3", root.recorderDir + "/menu.py", root.recording ? "stop" : "start"])
+                            }
+                            contentItem: Column {
+                                MaterialSymbol { anchors.horizontalCenter: parent.horizontalCenter; text: button.modelData.icon; iconSize: 22; fill: 1; color: root.c1 }
+                                StyledText { anchors.horizontalCenter: parent.horizontalCenter; text: button.modelData.label; font.pixelSize: 11; color: root.fg }
+                            }
+                        }
+                    }
+                }
             }
             Panel {
                 title: root.t.cooling; icon: "mode_fan"

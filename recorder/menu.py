@@ -1,0 +1,256 @@
+#!/usr/bin/env python3
+"""Menu rejestratora wydajnosci / performance recorder menu."""
+import contextlib, io, json, os, re, select, shutil, subprocess, sys, tempfile, termios, time, tty
+from pathlib import Path
+
+import porownaj
+from porownaj import tr, AKCENT, SZARY, GRUBY, ZIELONY, CZERWONY, ODWR, RESET
+
+DIR = Path(__file__).resolve().parent
+ZAMKNIJ = ("q", "Q", "\x1b")
+
+def rozmiar():
+    return shutil.get_terminal_size()
+
+def klawisz():
+    """Jeden klawisz bez Entera; "resize", gdy zmienil sie rozmiar okna."""
+    if not sys.stdin.isatty():
+        return sys.stdin.readline()[:1] or "q"
+    stare, byl = termios.tcgetattr(0), rozmiar()
+    try:
+        tty.setcbreak(0)
+        while not select.select([0], [], [], 0.2)[0]:
+            if rozmiar() != byl:
+                return "resize"
+        return os.read(0, 16).decode(errors="ignore")
+    finally:
+        termios.tcsetattr(0, termios.TCSADRAIN, stare)
+
+def szerokosc():
+    return max(40, min(66, rozmiar().columns - 4))
+
+def margines():
+    return " " * max(0, (rozmiar().columns - szerokosc()) // 2)
+
+def pisz(tekst=""):
+    m = margines()
+    print("\n".join(m + l for l in tekst.split("\n")))
+
+def aktywny():
+    return subprocess.run(["systemctl", "--user", "is-active", "-q", "pomiary"]).returncode == 0
+
+def naglowek(podtytul):
+    print("\033[2J\033[H", end="")
+    trwa = aktywny()
+    tytul = tr("REJESTRATOR WYDAJNOŚCI")
+    stan = "● " + tr("pomiar trwa") if trwa else "○ " + tr("pomiar wyłączony")
+    srodek = szerokosc() - 2
+    pisz()
+    pisz(f"{AKCENT}╭{'─' * srodek}╮{RESET}")
+    pisz(f"{AKCENT}│{RESET}  {GRUBY}{tytul}{RESET}{' ' * (srodek - 4 - len(tytul) - len(stan))}"
+         f"{ZIELONY if trwa else SZARY}{stan}{RESET}  {AKCENT}│{RESET}")
+    pisz(f"{AKCENT}│{RESET}  {SZARY}{podtytul[:srodek - 2]:<{srodek - 2}}{RESET}{AKCENT}│{RESET}")
+    pisz(f"{AKCENT}╰{'─' * srodek}╯{RESET}")
+
+def podsumowanie():
+    pliki = porownaj.pliki_sesji()
+    if not pliki:
+        return tr("Brak sesji.")
+    return f"{tr('Sesje')}: {len(pliki)}  ·  {tr('ostatnia')}: {porownaj.data(pliki[-1]):%d.%m %H:%M}"
+
+def wybierz(podtytul, pozycje, start=0):
+    """pozycje: (naglowek sekcji lub None, nazwa, opis). Zwraca numer albo None."""
+    i = start
+    while True:
+        naglowek(podtytul)
+        for n, (sekcja, nazwa, opis) in enumerate(pozycje):
+            if sekcja:
+                pisz(f"\n  {AKCENT}{GRUBY}{sekcja}{RESET}")
+            numer = str(n + 1) if n < 9 else " "
+            if n == i:
+                pisz(f"  {ODWR}{AKCENT} {numer}  {nazwa[:szerokosc() - 9]:<{szerokosc() - 9}}{RESET}")
+                if opis:
+                    pisz(f"       {SZARY}{opis[:szerokosc() - 8]}{RESET}")
+            else:
+                pisz(f"   {SZARY}{numer}{RESET}  {nazwa}")
+        pisz(f"\n  {SZARY}↑↓ {tr('wybór')}   Enter {tr('uruchom')}   Esc / q {tr('zamknij')}{RESET}")
+        sys.stdout.flush()
+        k = klawisz()
+        if k == "resize":
+            continue
+        if k in ZAMKNIJ:
+            return None
+        if k in ("\x1b[A", "k"):
+            i = (i - 1) % len(pozycje)
+        elif k in ("\x1b[B", "j"):
+            i = (i + 1) % len(pozycje)
+        elif k in ("\n", "\r", " "):
+            return i
+        elif k.isdigit() and 0 < int(k) <= len(pozycje):
+            return int(k) - 1
+
+def pokaz(podtytul, funkcja):
+    """Wynik pod naglowkiem; przewijany i przerysowywany po zmianie rozmiaru okna."""
+    od, szer, linie = 0, None, []
+    while True:
+        if szer != szerokosc():
+            # funkcje z efektami ubocznymi (start/stop) wykonuja sie tylko raz
+            if szer is None or funkcja.__name__ == "<lambda>":
+                bufor = io.StringIO()
+                with contextlib.redirect_stdout(bufor):
+                    funkcja()
+                linie = bufor.getvalue().rstrip("\n").split("\n")
+            szer = szerokosc()
+        naglowek(podtytul)
+        miejsce = max(3, rozmiar().lines - 10)
+        od = max(0, min(od, len(linie) - miejsce))
+        pisz()
+        for l in linie[od:od + miejsce]:
+            print(margines() + l.strip("\r") if not l.startswith(margines()) else l)
+        przewijanie = f"↑↓ {tr('przewiń')} ({od + 1}–{min(len(linie), od + miejsce)}/{len(linie)})   " if len(linie) > miejsce else ""
+        pisz(f"\n {SZARY}{przewijanie}Enter {tr('wróć')}   Esc / q {tr('zamknij')}{RESET}")
+        sys.stdout.flush()
+        k = klawisz()
+        if k in ZAMKNIJ:
+            sys.exit(0)
+        if k in ("\n", "\r"):
+            return
+        od += {"\x1b[A": -1, "k": -1, "\x1b[B": 1, "j": 1, "\x1b[5~": -miejsce, "\x1b[6~": miejsce, " ": miejsce}.get(k, 0)
+
+def gra_z_mangohud():
+    """Czy dziala gra z zaladowanym MangoHud (tylko wtedy da sie liczyc klatki)."""
+    for mapy in Path("/proc").glob("[0-9]*/maps"):
+        try:
+            if "libMangoHud" in mapy.read_text(errors="ignore"):
+                return True
+        except OSError:
+            pass
+    return False
+
+def klatki(wlacz):
+    if shutil.which("mangohudctl"):
+        subprocess.run(["mangohudctl", "set", "log_session", "1" if wlacz else "0"], capture_output=True)
+
+def start():
+    if not aktywny():
+        r = subprocess.run(["systemd-run", "--user", "--unit=pomiary", "--collect", sys.executable, str(DIR / "rejestruj.py")],
+                           capture_output=True, text=True)
+        if r.returncode:
+            return pisz(r.stderr)
+    pisz(f"{ZIELONY}✓{RESET} " + tr("Temperatury i obciążenie: nagrywane."))
+    if gra_z_mangohud():
+        klatki(True)
+        pisz(f"{ZIELONY}✓{RESET} " + tr("Klatki w grze: nagrywane."))
+    else:
+        pisz(f"{CZERWONY}!{RESET} " + tr("Klatki: brak gry z licznikiem. Zaczną się same po uruchomieniu gry."))
+        pisz("  " + tr("Grę trzeba raz ustawić (pozycja „Ustawienie gry”)."))
+
+def stop():
+    if gra_z_mangohud():
+        klatki(False)
+    if aktywny():
+        subprocess.run(["systemctl", "--user", "stop", "pomiary"])
+    pisz(f"{ZIELONY}✓{RESET} " + tr("Nagrywanie zatrzymane."))
+
+def wybrane():
+    pliki = porownaj.pliki_sesji()[::-1][:9]
+    if len(pliki) < 2:
+        return pokaz(tr("Porównaj wybrane sesje"), lambda: pisz(tr("Potrzebne są dwie sesje z co najmniej 30 s gry.")))
+    pozycje = [(None, porownaj.opis(p), "") for p in pliki]
+    a = wybierz(tr("Wybierz sesję A (wcześniejszą)"), pozycje, 1)
+    if a is None:
+        return
+    b = wybierz(tr("Wybierz sesję B (porównywaną z A)"), pozycje, 0)
+    if b is None:
+        return
+    wszystkie = porownaj.pliki_sesji()
+    numery = tuple(wszystkie.index(pliki[x]) + 1 for x in (a, b))
+    pokaz(tr("Porównanie"), lambda: porownaj.porownaj(numery, szer=szerokosc()))
+
+def opcja_steam():
+    linia = f"{DIR}/klatki.sh %command%"
+    pisz(tr("Wklej w Steam: gra → Właściwości → Opcje uruchamiania:") + f"\n\n  {AKCENT}{linia}{RESET}")
+    if shutil.which("wl-copy"):
+        subprocess.run(["wl-copy", linia])
+        pisz(f"\n{ZIELONY}✓{RESET} " + tr("Skopiowane do schowka."))
+    if not shutil.which("mangohud"):
+        pisz(f"\n{CZERWONY}!{RESET} " + tr("Brak MangoHud: sudo dnf install mangohud"))
+
+def nakladka():
+    plik = DIR / "pelna-nakladka"
+    plik.unlink() if plik.exists() else plik.touch()
+
+def fps_testu(przedrostek, env):
+    """Sredni FPS glxgears przez ok. 15 s (pierwszy odczyt odrzucany)."""
+    try:
+        wynik = subprocess.run(przedrostek + ["glxgears"], env=env, capture_output=True, text=True, timeout=16).stdout
+    except subprocess.TimeoutExpired as e:
+        wynik = e.stdout or ""
+        wynik = wynik.decode() if isinstance(wynik, bytes) else wynik
+    fps = [float(x) for x in re.findall(r"= ([0-9.]+) FPS", wynik)]
+    return sum(fps[1:]) / len(fps[1:]) if len(fps) > 1 else None
+
+def test_kosztu():
+    if gra_z_mangohud():
+        return pisz(tr("Zamknij najpierw grę, test byłby zafałszowany."))
+    if not (shutil.which("glxgears") and shutil.which("mangohud")):
+        return pisz(tr("Test potrzebuje glxgears i mangohud."))
+    pisz(tr("Mierzę, ok. 30 s. Pojawi się okienko z kołami zębatymi…"))
+    sys.stdout.flush()
+    env = dict(os.environ, vblank_mode="0", __GL_SYNC_TO_VBLANK="0")
+    bez = fps_testu(["stdbuf", "-oL"], env)
+    with tempfile.TemporaryDirectory() as tmp:
+        konfig = "fps,cpu_temp,gpu_temp,frame_timing=0"
+        if (DIR / "pelna-nakladka").exists():
+            konfig = "read_cfg"
+        env["MANGOHUD_CONFIG"] = f"{konfig},autostart_log=1,log_duration=0,log_interval=0,output_folder={tmp}"
+        z = fps_testu(["mangohud", "stdbuf", "-oL"], env)
+    if not bez or not z:
+        return pisz(tr("Nie udało się odczytać FPS z testu."))
+    ms = round(1000 / z - 1000 / bez, 4)
+    (DIR / "koszt.json").write_text(json.dumps({"ms": ms, "kiedy": time.strftime("%d.%m %H:%M")}))
+    pisz(f"\n{tr('bez nakładki')}: {bez:.0f} FPS\n{tr('z nakładką')}: {z:.0f} FPS\n"
+         f"{tr('Koszt nakładki na klatkę')}: {max(0, ms):.3f} ms")
+
+def porownanie():
+    pokaz(tr("Porównanie"), lambda: porownaj.porownaj(szer=szerokosc()))
+
+def menu():
+    # przyciski na widzecie
+    if sys.argv[1:2] in (["start"], ["stop"]):
+        return start() if sys.argv[1] == "start" else stop()
+    if sys.argv[1:2] == ["compare"]:
+        porownanie()
+    i = 0
+    while True:
+        pelna = (DIR / "pelna-nakladka").exists()
+        akcje = [("NAGRYWANIE", "Zatrzymaj nagrywanie" if aktywny() else "Nagrywaj", "Klatki w grze i temperatury komputera naraz",
+                  lambda: pokaz(tr("NAGRYWANIE"), stop if aktywny() else start)),
+                 ("WYNIKI", "Dwie ostatnie sesje", "FPS, przycinki i temperatury: co lepsze, co gorsze", porownanie),
+                 (None, "Wybrane sesje", "Wskazujesz dwie sesje strzałkami", wybrane),
+                 (None, "Lista sesji", "Daty i czas trwania nagrań", lambda: pokaz(tr("Lista sesji"), lambda: porownaj.lista())),
+                 ("USTAWIENIA", "Ustawienie gry", "Raz na grę: linijka do opcji uruchamiania w Steam", lambda: pokaz("Steam", opcja_steam)),
+                 (None, "Nakładka w grze: pełna" if pelna else "Nakładka w grze: lekka",
+                  "Lekka (FPS i temperatury) obciąża mniej; działa od następnego startu gry", nakladka),
+                 (None, "Test kosztu nakładki", "Ok. 30 s, bez gry: ile czasu zabiera licznik", lambda: pokaz(tr("Test kosztu nakładki"), test_kosztu))]
+        w = wybierz(podsumowanie(), [(tr(s) if s else None, tr(n), tr(o) if o else "") for s, n, o, _ in akcje], i)
+        if w is None:
+            return
+        i = w
+        akcje[w][3]()
+
+def main():
+    # osobny ekran (jak w less/htop): po wyjsciu terminal wraca do poprzedniego stanu, bez resztek menu
+    ekran = sys.stdout.isatty() and sys.argv[1:2] not in (["start"], ["stop"])
+    if ekran:
+        print("\033[?1049h\033[?25l", end="", flush=True)
+    try:
+        menu()
+    except (EOFError, KeyboardInterrupt):
+        pass
+    finally:
+        if ekran:
+            print("\033[?25h\033[?1049l", end="", flush=True)
+
+if __name__ == "__main__":
+    main()

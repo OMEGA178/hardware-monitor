@@ -50,4 +50,8 @@ var t = {
     sinceBoot: "Since boot ↓ / ↑",
     simple: "Simple view",
     advanced: "Advanced view",
+    recMenu: "Menu",
+    recCompare: "Compare",
+    recStart: "Record",
+    recStop: "Stop",
 }

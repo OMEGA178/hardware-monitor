@@ -162,20 +162,28 @@ def wybrane():
     pliki = porownaj.pliki_sesji()[::-1][:9]
     if len(pliki) < 2:
         return pokaz(tr("Porównaj wybrane sesje"), lambda: pisz(tr("Potrzebne są dwie sesje z co najmniej 30 s gry.")))
-    pozycje = [(None, porownaj.opis(p), "") for p in pliki]
-    a = wybierz(tr("Wybierz sesję A (wcześniejszą)"), pozycje, 1)
-    if a is None:
-        return
-    b = wybierz(tr("Wybierz sesję B (porównywaną z A)"), pozycje, 0)
-    if b is None:
-        return
-    wszystkie = porownaj.pliki_sesji()
-    numery = tuple(wszystkie.index(pliki[x]) + 1 for x in (a, b))
-    pokaz(tr("Porównanie"), lambda: porownaj.porownaj(numery, szer=szerokosc()))
+    zaznaczone, i = set(), 0
+    while True:
+        pozycje = [(None, ("[x] " if p in zaznaczone else "[ ] ") + porownaj.opis(p), "") for p in pliki]
+        pozycje.append((" ", f"{tr('Porównaj zaznaczone')} ({len(zaznaczone)}/4)", ""))
+        w = wybierz(tr("Enter – zaznacz od 2 do 4 sesji"), pozycje, i)
+        if w is None:
+            return
+        i = w
+        if w < len(pliki):
+            if pliki[w] in zaznaczone:
+                zaznaczone.remove(pliki[w])
+            elif len(zaznaczone) < 4:
+                zaznaczone.add(pliki[w])
+        elif len(zaznaczone) >= 2:
+            wszystkie = porownaj.pliki_sesji()
+            numery = tuple(sorted(wszystkie.index(p) + 1 for p in zaznaczone))  # od najstarszej
+            pokaz(tr("Porównanie"), lambda: porownaj.porownaj(numery, szer=szerokosc()))
 
 def opcja_steam():
     linia = f"{DIR}/klatki.sh %command%"
     pisz(tr("Wklej w Steam: gra → Właściwości → Opcje uruchamiania:") + f"\n\n  {AKCENT}{linia}{RESET}")
+    pisz(f"{SZARY}{tr('(%command% zostaw bez zmian: Steam wstawia tam grę)')}{RESET}")
     if shutil.which("wl-copy"):
         # wl-copy zostaje w tle; bez odcięcia od terminala okno menu nie chce się zamknąć
         subprocess.run(["wl-copy", linia], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
@@ -259,10 +267,10 @@ def test_kosztu():
         env["MANGOHUD_CONFIG"] = f"{konfig},autostart_log=1,log_duration=0,log_interval=0,output_folder={tmp}"
         z = fps_testu(["mangohud", "stdbuf", "-oL"], env)
     if not bez or not z:
-        return pisz(tr("Nie udało się odczytać FPS z testu."))
+        return pisz(tr("Nie udało się odczytać liczby klatek z testu."))
     ms = round(1000 / z - 1000 / bez, 4)
     (DIR / "koszt.json").write_text(json.dumps({"ms": ms, "kiedy": time.strftime("%d.%m %H:%M")}))
-    pisz(f"\n{tr('bez nakładki')}: {bez:.0f} FPS\n{tr('z nakładką')}: {z:.0f} FPS\n"
+    pisz(f"\n{tr('bez nakładki')}: {bez:.0f} {tr('klatek/s')}\n{tr('z nakładką')}: {z:.0f} {tr('klatek/s')}\n"
          f"{tr('Koszt nakładki na klatkę')}: {max(0, ms):.3f} ms")
 
 def porownanie():
@@ -279,13 +287,13 @@ def menu():
         tryb = tryb_nakladki()
         akcje = [("NAGRYWANIE", "Zatrzymaj nagrywanie" if aktywny() else "Nagrywaj", "Klatki w grze i temperatury komputera naraz",
                   lambda: pokaz(tr("NAGRYWANIE"), stop if aktywny() else start)),
-                 ("WYNIKI", "Dwie ostatnie sesje", "FPS, przycinki i temperatury: co lepsze, co gorsze", porownanie),
-                 (None, "Wybrane sesje", "Wskazujesz dwie sesje strzałkami", wybrane),
+                 ("WYNIKI", "Dwie ostatnie sesje", "Klatki na sekundę, przycięcia i temperatury: co lepsze, co gorsze", porownanie),
+                 (None, "Wybrane sesje", "Zaznaczasz od 2 do 4 sesji", wybrane),
                  (None, "Lista sesji", "Daty i czas trwania nagrań", lambda: pokaz(tr("Lista sesji"), lambda: porownaj.lista())),
                  ("USTAWIENIA", "Ustawienie gry", "Raz na grę: linijka do opcji uruchamiania w Steam", lambda: pokaz("Steam", opcja_steam)),
                  (None, "Nakładka w grze: " + tryb,
                   "Nic nie widać w grze, a klatki i temperatury nadal się nagrywają" if tryb == "wyłączona"
-                  else "Lekka (FPS i temperatury) obciąża mniej; działa od następnego startu gry", nakladka),
+                  else "Lekka (klatki na sekundę i temperatury) obciąża mniej; od następnej gry", nakladka),
                  (None, "Test kosztu nakładki", "Ok. 30 s, bez gry: ile czasu zabiera licznik", lambda: pokaz(tr("Test kosztu nakładki"), test_kosztu))]
         wszystkie = steam.ustawienia()["wszystkie"]
         opis = opis_auto()

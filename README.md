@@ -28,6 +28,7 @@ A desktop widget for [end4-pC](https://github.com/pctrade/end4-pC) with an optio
 - The gauges animate at 24 Hz, readings arrive twice per second.
 - The per-thread bars show a percentage; their height uses a square-root scale so that low loads stay visible.
 - The widget does not read or show your IP address.
+- The size follows the screen: 100% at 1440 px height, 75% at 1080p, 150% at 4K.
 
 ## Install
 ```sh
@@ -45,9 +46,15 @@ Records game frames (MangoHud) together with temperatures and system load, then 
 ![Recorder menu](docs/menu-en.png)
 
 ### Results
-Average FPS, 1% and 0.1% lows, median frame time, stutters per minute, temperatures, clocks, power, memory and the cost of the recorder itself. Green means better, red means worse (differences over 2%). A summary at the bottom says by how many percent performance (average FPS) and smoothness (1% lows) changed. Esc goes back one step, q closes the menu. "Frames" longer than 5 s (a suspended or minimised game) are left out.
+Average FPS, 1% and 0.1% lows, median frame time, stutters per minute, temperatures, clocks, power, memory and the cost of the recorder itself. Green means better, red means worse (differences over 2%). Each section has a one-line explanation. Esc goes back one step, q closes the menu. "Frames" longer than 5 s (a suspended or minimised game) are left out.
 
 ![Comparison of two sessions](docs/results-en.png)
+
+*Sample data.*
+
+Compare the last two sessions, or tick **2 to 4** of your own. With three or four, the sessions stand side by side and colours compare each with the oldest one.
+
+![Comparison of four sessions](docs/compare4-en.png)
 
 *Sample data.*
 
@@ -78,7 +85,7 @@ Right Shift + F12 hides or shows it. The change applies from the next game start
 The overlay cost test uses `glxgears`, so treat its result as an estimate.
 
 ## Requirements
-- Widget: Linux with end4-pC, an AMD CPU and AMD GPU, and a wide screen (the widget is 1080 px wide). Intel CPU temperature is read too; NVIDIA GPU readings are not supported. Package counts need `rpm`.
+- Widget: Linux with end4-pC, an AMD CPU and AMD GPU,; the widget scales with the screen. Intel CPU temperature is read too; NVIDIA GPU readings are not supported. Package counts need `rpm`.
 - Recorder: MangoHud, Python 3, an AMD card, a terminal (kitty, foot, alacritty or konsole); `glxgears` for the cost test. The installer adds a window rule for the menu to `~/.config/hypr/custom/rules.lua` (backup: `rules.lua.before-recorder`).
 
 ## Tested on

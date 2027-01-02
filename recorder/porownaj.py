@@ -2,7 +2,7 @@
 """Porownuje dwie sesje gry.
   porownaj            dwie ostatnie
   porownaj -l         lista sesji
-  porownaj 1 3        sesje nr 1 i 3 z listy"""
+  porownaj 1 3        sesje nr 1 i 3 z listy (można podać od 2 do 4)"""
 import csv, datetime as dt, glob, json, os, shutil, statistics as st, sys
 
 KAT = os.path.expanduser("~/pomiary")
@@ -16,11 +16,11 @@ EN = {
     'Rejestrator: CPU [% wątku]': 'Recorder: CPU [% thread]',
     'Rejestrator: RAM [MB]': 'Recorder: RAM [MB]',
     'Zapis klatek [MB/min]': 'Frame log [MB/min]',
-    'Wpływ nakładki na FPS: nie zmierzony (menu → Test kosztu nakładki).': 'Overlay FPS impact: not measured (menu → Overlay cost test).',
-    'Wpływ nakładki na FPS: poniżej progu pomiaru.': 'Overlay FPS impact: below what the test can measure.',
+    'Ile klatek zabiera nakładka: nie zmierzone (menu → Test kosztu).': 'Overlay FPS impact: not measured (menu → Overlay cost test).',
+    'Nakładka: strata klatek zbyt mała, żeby ją zmierzyć.': 'Overlay FPS impact: below what the test can measure.',
     'Koszt nakładki na klatkę': 'Overlay cost per frame',
     'test z': 'tested',
-    'Przy klatce z sesji B to ok.': 'At session B frame times about',
+    'W ostatniej z sesji to ok.': 'In the last session about',
     'B względem A, różnice powyżej 2%': 'B against A, differences over 2%',
     'przewiń': 'scroll',
     'wróć': 'back',
@@ -30,17 +30,26 @@ EN = {
     'Nakładka w grze: pełna': 'In-game overlay: full',
     'Nakładka w grze: wyłączona': 'In-game overlay: off',
     'Nic nie widać w grze, a klatki i temperatury nadal się nagrywają': 'Nothing on screen in game, frames and temperatures are still recorded',
-    'Lekka (FPS i temperatury) obciąża mniej; działa od następnego startu gry': 'Light (FPS and temperatures) costs less; applies from the next game start',
+    'Lekka (klatki na sekundę i temperatury) obciąża mniej; od następnej gry': 'Light (FPS and temperatures) costs less; applies from the next game start',
     'Zamknij najpierw grę, test byłby zafałszowany.': 'Close the game first, the test would be skewed.',
     'Test potrzebuje glxgears i mangohud.': 'The test needs glxgears and mangohud.',
     'Mierzę, ok. 30 s. Pojawi się okienko z kołami zębatymi…': 'Measuring, about 30 s. A window with gears will appear…',
-    'Nie udało się odczytać FPS z testu.': 'Could not read FPS from the test.',
+    'Nie udało się odczytać liczby klatek z testu.': 'Could not read FPS from the test.',
     'bez nakładki': 'without overlay',
     'z nakładką': 'with overlay',
     'klatka': 'per frame',
-    'WYNIKI': 'RESULTS',
-    'PODSUMOWANIE': 'SUMMARY', 'Wydajność': 'Performance', 'Płynność': 'Smoothness', 'bez zmian': 'no change',
-    'lepiej o': 'better by', 'gorzej o': 'worse by', 'Uwaga: to dwie różne gry.': 'Note: these are two different games.',
+    'WYNIKI': 'RESULTS', 'klatek na sekundę': 'of frames per second', 'klatek/s': 'FPS',
+    'A – najstarsza sesja; kolory pokazują różnicę względem A': 'A is the oldest session; colours compare with A',
+    'zielony lepiej, czerwony gorzej': 'green is better, red is worse',
+    'Każda sesja musi mieć co najmniej 30 s gry.': 'Every session needs at least 30 s of play.',
+    'Porównaj zaznaczone': 'Compare ticked', 'Enter – zaznacz od 2 do 4 sesji': 'Enter - tick 2 to 4 sessions',
+    '(%command% zostaw bez zmian: Steam wstawia tam grę)': '(leave %command% as it is: Steam puts the game there)',
+    'A – wcześniejsza sesja, B – późniejsza': 'A is the earlier session, B the later one',
+    '▲▼ wzrost lub spadek: zielony lepiej, czerwony gorzej': '▲▼ up or down: green is better, red is worse',
+    'więcej klatek na sekundę i mniej przycięć = lepiej': 'more frames per second and fewer stutters = better',
+    'im niżej, tym lepiej': 'lower is better',
+    'jak mocno pracował komputer (bez oceny)': 'how hard the computer worked (not rated)',
+    'ile zabiera samo nagrywanie: im mniej, tym lepiej': 'what recording itself costs: less is better',
     'AUTOMATYCZNE NAGRYWANIE': 'AUTOMATIC RECORDING', 'Każda gra Steam: włączone': 'Every Steam game: on',
     'Każda gra Steam: wyłączone': 'Every Steam game: off', 'Wybierz gry': 'Choose games',
     'Gry nagrywane automatycznie': 'Games recorded automatically', 'Nie znaleziono gier Steam.': 'No Steam games found.',
@@ -67,8 +76,8 @@ EN = {
     'POMIAR': 'RECORDING',
     'Dwie ostatnie sesje': 'Last two sessions',
     'Wybrane sesje': 'Chosen sessions',
-    'FPS, przycinki i temperatury: co lepsze, co gorsze': 'FPS, stutters and temperatures: what got better or worse',
-    'Wskazujesz dwie sesje strzałkami': 'Pick two sessions with the arrows',
+    'Klatki na sekundę, przycięcia i temperatury: co lepsze, co gorsze': 'FPS, stutters and temperatures: what got better or worse',
+    'Zaznaczasz od 2 do 4 sesji': 'Tick 2 to 4 sessions',
     'Daty i czas trwania nagrań': 'Dates and length of recordings',
     'Włącz pomiar temperatur': 'Start temperature recording',
     'Bez gry: CPU, GPU, pamięć i ciecz co sekundę': 'No game needed: CPU, GPU, memory and coolant every second',
@@ -98,12 +107,31 @@ EN = {
     "Wyjście": "Quit", "Enter – menu, Esc lub q – zamknij": "Enter – menu, Esc or q – close",
 }
 
+# nazwy pokazywane po polsku; klucze zostają, bo są też w pamięci podręcznej i tłumaczeniu
+NAZWY = {
+    "Czas w grze [min]": "Czas gry [min]", "FPS średnio": "Klatki/s średnio",
+    "FPS 1% najgorszych": "Klatki/s: najsłabsze 1%", "FPS 0,1% najgorszych": "Klatki/s: najsłabsze 0,1%",
+    "Czas klatki, mediana [ms]": "Typowy czas klatki [ms]", "Przycinki na minutę": "Przycięcia na minutę",
+    "Temp. CPU [°C]": "Procesor [°C]", "Temp. GPU [°C]": "Karta graficzna [°C]",
+    "Hotspot GPU [°C]": "Karta: gorący punkt [°C]", "Pamięć GPU [°C]": "Pamięć karty [°C]",
+    "Ciecz [°C]": "Ciecz chłodząca [°C]", "Użycie CPU [%]": "Obciążenie procesora [%]",
+    "Najb. wątek [%]": "Najbardziej zajęty wątek", "Zegar CPU [MHz]": "Zegar procesora [MHz]",
+    "Użycie GPU [%]": "Obciążenie karty [%]", "Zegar GPU [MHz]": "Zegar karty [MHz]",
+    "Moc GPU [W]": "Pobór prądu karty [W]", "Wentylator GPU [obr.]": "Wentylator karty [obr.]",
+    "VRAM [GB]": "Zajęta pamięć karty [GB]", "RAM [GB]": "Zajęta pamięć RAM [GB]",
+    "Rejestrator: CPU [% wątku]": "Rejestrator: procesor [%]", "Rejestrator: RAM [MB]": "Rejestrator: pamięć [MB]",
+    "Zapis klatek [MB/min]": "Zapis na dysk [MB/min]",
+}
+OBJASNIENIA = {"PŁYNNOŚĆ": "więcej klatek na sekundę i mniej przycięć = lepiej", "TEMPERATURY": "im niżej, tym lepiej",
+               "OBCIĄŻENIE": "jak mocno pracował komputer (bez oceny)",
+               "KOSZT NAKŁADKI I REJESTRATORA": "ile zabiera samo nagrywanie: im mniej, tym lepiej"}
+
 def tr(tekst):
     try:
         en = open(KAT + "/lang").read().strip() != "pl"
     except OSError:
         en = False
-    return EN.get(tekst, tekst) if en else tekst
+    return EN.get(tekst, tekst) if en else NAZWY.get(tekst, tekst)
 
 def data(nazwa):
     return dt.datetime.strptime(nazwa[-23:-4], "%Y-%m-%d_%H-%M-%S")
@@ -237,29 +265,45 @@ def koszt_nakladki(fps_klatka_ms):
         with open(KAT + "/koszt.json") as f:
             k = json.load(f)
     except (OSError, ValueError):
-        return [tr("Wpływ nakładki na FPS: nie zmierzony (menu → Test kosztu nakładki).")]
+        return [tr("Ile klatek zabiera nakładka: nie zmierzone (menu → Test kosztu).")]
     if k["ms"] <= 0:
-        return [tr("Wpływ nakładki na FPS: poniżej progu pomiaru.")]
+        return [tr("Nakładka: strata klatek zbyt mała, żeby ją zmierzyć.")]
     return [f"{tr('Koszt nakładki na klatkę')}: {k['ms']:.3f} ms  ({tr('test z')} {k['kiedy']})",
-            f"{tr('Przy klatce z sesji B to ok.')} {100 * k['ms'] / fps_klatka_ms:.1f}% FPS"]
+            f"{tr('W ostatniej z sesji to ok.')} {100 * k['ms'] / fps_klatka_ms:.1f}% {tr('klatek na sekundę')}"]
 
-def podsumuj(pa, a, pb, b):
-    """Ogólna ocena B względem A: średni FPS i 1% najgorszych (płynność)."""
-    wynik = [f"{AKCENT}{GRUBY}{tr('PODSUMOWANIE')}{RESET}"]
-    for nazwa, pole in (("Wydajność", "FPS średnio"), ("Płynność", "FPS 1% najgorszych")):
-        x, y = a[pole][0], b[pole][0]
-        if not x:
-            continue
-        p = 100 * (y - x) / x
-        if abs(p) < 2:
-            ocena = tr("bez zmian")
-        else:
-            ocena = (f"{ZIELONY}{tr('lepiej o')} {p:.0f}%{RESET}" if p > 0
-                     else f"{CZERWONY}{tr('gorzej o')} {-p:.0f}%{RESET}")
-        wynik.append(f"{tr(nazwa) + ':':14}{GRUBY}{ocena}{RESET}  {SZARY}({x:.0f} → {y:.0f} FPS){RESET}")
-    if os.path.basename(pa)[:-24] != os.path.basename(pb)[:-24]:
-        wynik.append(f"{SZARY}{tr('Uwaga: to dwie różne gry.')}{RESET}")
-    return wynik
+def tabela_wielu(para, szer, pisz):
+    """3 lub 4 sesje obok siebie; kolor liczby to porównanie z A."""
+    litery = "ABCD"[:len(para)]
+    nazwa = max(14, szer - 1 - 9 * len(para))
+    kreska = f"{SZARY}{'─' * (szer - 1)}{RESET}"
+    for litera, (p, _) in zip(litery, para):
+        pisz(f"{AKCENT}{litera}{RESET}  {opis(p)}")
+    pisz(f"{SZARY}{tr('A – najstarsza sesja; kolory pokazują różnicę względem A')}{RESET}")
+    pisz(f"{SZARY}{tr('zielony lepiej, czerwony gorzej')}{RESET}")
+    pisz()
+    pisz(f"{SZARY}{tr('parametr'):{nazwa}}" + "".join(f"{l:>9}" for l in litery) + RESET)
+    pisz(kreska)
+    wyniki = [s for _, s in para]
+    sekcja = None
+    for n in dict.fromkeys(k for s in wyniki for k in s):
+        if n in SEKCJE and SEKCJE[n] != sekcja:
+            sekcja = SEKCJE[n]
+            pisz(f"{AKCENT}{GRUBY}{tr(sekcja)}{RESET}")
+            pisz(f"{SZARY}{tr(OBJASNIENIA[sekcja])}{RESET}")
+        wiersz = f"{tr(n)[:nazwa - 1]:{nazwa}}"
+        baza, znak = wyniki[0].get(n) or (None, 0)
+        for i, s in enumerate(wyniki):
+            if n not in s:
+                wiersz += f"{tr('brak'):>9}"
+                continue
+            v, kolor = s[n][0], ""
+            if i and znak and baza is not None and abs(v - baza) >= 0.05 and abs(v - baza) > 0.02 * abs(baza):
+                kolor = ZIELONY if (v - baza) * znak > 0 else CZERWONY
+            wiersz += f"{kolor}{v:9.1f}{RESET if kolor else ''}"
+        pisz(wiersz)
+    pisz(kreska)
+    for linia in koszt_nakladki(wyniki[-1]["Czas klatki, mediana [ms]"][0]):
+        pisz(SZARY + linia + RESET)
 
 def porownaj(numery=None, margines="", szer=None):
     szer = min(64, szer or shutil.get_terminal_size().columns - 2)
@@ -277,13 +321,17 @@ def porownaj(numery=None, margines="", szer=None):
                 break
     pisz = lambda tekst="": print(margines + tekst)
     if len(para) < 2 or not all(s for _, s in para):
-        return pisz(tr("Potrzebne są dwie sesje z co najmniej 30 s gry."))
+        return pisz(tr("Każda sesja musi mieć co najmniej 30 s gry." if numery else "Potrzebne są dwie sesje z co najmniej 30 s gry."))
+    if len(para) > 2:
+        return tabela_wielu(para, szer, pisz)
     (pa, a), (pb, b) = para
     procent = szer >= 60
     nazwa = max(14, szer - (37 if procent else 31))
     kreska = f"{SZARY}{'─' * (szer - 1)}{RESET}"
     pisz(f"{AKCENT}A{RESET}  {opis(pa)}")
     pisz(f"{AKCENT}B{RESET}  {opis(pb)}")
+    pisz(f"{SZARY}{tr('A – wcześniejsza sesja, B – późniejsza')}{RESET}")
+    pisz(f"{SZARY}{tr('▲▼ wzrost lub spadek: zielony lepiej, czerwony gorzej')}{RESET}")
     pisz()
     pisz(f"{SZARY}{tr('parametr'):{nazwa}}{'A':>8}{'B':>8}{tr('różnica'):>9}{'%' if procent else '':>7}{RESET}")
     pisz(kreska)
@@ -292,6 +340,7 @@ def porownaj(numery=None, margines="", szer=None):
         if n in SEKCJE and SEKCJE[n] != sekcja:
             sekcja = SEKCJE[n]
             pisz(f"{AKCENT}{GRUBY}{tr(sekcja)}{RESET}")
+            pisz(f"{SZARY}{tr(OBJASNIENIA[sekcja])}{RESET}")
         etykieta = tr(n)[:nazwa - 1]
         x, znak = a.get(n) or (None, b[n][1])
         y = b[n][0] if n in b else None
@@ -306,8 +355,6 @@ def porownaj(numery=None, margines="", szer=None):
         # od 1000% czytelniejsza jest krotność
         proc = ("-" if not x else f"×{y / x:.0f}" if abs(d / x) >= 10 else f"{100 * d / x:+.0f}%") if procent else ""
         pisz(f"{etykieta:{nazwa}}{x:8.1f}{y:8.1f}{d:+9.1f}{proc:>7} {ocena}")
-    for linia in podsumuj(pa, a, pb, b):
-        pisz(linia)
     for linia in koszt_nakladki(b["Czas klatki, mediana [ms]"][0]):
         pisz(SZARY + linia + RESET)
 
@@ -315,7 +362,7 @@ def main():
     if "-l" in sys.argv:
         lista()
     else:
-        porownaj(tuple(int(a) for a in sys.argv[1:3]) if len(sys.argv) == 3 else None)
+        porownaj(tuple(int(a) for a in sys.argv[1:5]) if len(sys.argv) > 2 else None)
 
 if __name__ == "__main__":
     main()

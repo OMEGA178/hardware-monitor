@@ -28,6 +28,7 @@ Widżet pulpitu dla [end4-pC](https://github.com/pctrade/end4-pC) z opcjonalnym 
 - Wskaźniki animują się w 24 Hz, odczyty przychodzą 2 razy na sekundę.
 - Słupki wątków pokazują procent, a ich wysokość ma skalę pierwiastkową, żeby małe obciążenia były widoczne.
 - Widżet nie odczytuje i nie pokazuje adresu IP.
+- Rozmiar dopasowuje się do ekranu: 100% przy wysokości 1440 px, 75% przy 1080p, 150% przy 4K.
 
 ## Instalacja
 ```sh
@@ -45,9 +46,15 @@ Zapisuje klatki w grze (MangoHud) razem z temperaturami i obciążeniem komputer
 ![Menu rejestratora](docs/menu-pl.png)
 
 ### Wyniki
-Średni FPS, 1% i 0,1% najgorszych, mediana czasu klatki, przycinki na minutę, temperatury, zegary, moc, pamięć i koszt samego rejestratora. Zielony znaczy lepiej, czerwony gorzej (różnice powyżej 2%). Podsumowanie na dole mówi, o ile procent zmieniła się wydajność (średni FPS) i płynność (1% najgorszych). Esc cofa o krok, q zamyka menu. „Klatki” dłuższe niż 5 s (uśpiona lub zminimalizowana gra) są pomijane.
+Średni FPS, 1% i 0,1% najgorszych, mediana czasu klatki, przycinki na minutę, temperatury, zegary, moc, pamięć i koszt samego rejestratora. Zielony znaczy lepiej, czerwony gorzej (różnice powyżej 2%). Każda sekcja ma krótkie objaśnienie. Esc cofa o krok, q zamyka menu. „Klatki” dłuższe niż 5 s (uśpiona lub zminimalizowana gra) są pomijane.
 
 ![Porównanie dwóch sesji](docs/results-pl.png)
+
+*Dane przykładowe.*
+
+Porównasz dwie ostatnie sesje albo zaznaczysz własne, **od 2 do 4**. Przy trzech i czterech stoją obok siebie, a kolory porównują każdą z najstarszą.
+
+![Porównanie czterech sesji](docs/compare4-pl.png)
 
 *Dane przykładowe.*
 
@@ -78,7 +85,7 @@ Prawy Shift + F12 ukrywa ją i pokazuje. Zmiana działa od następnego uruchomie
 Test kosztu nakładki używa `glxgears`, więc jego wynik to przybliżenie.
 
 ## Wymagania
-- Widżet: Linux z end4-pC, procesor i karta AMD, szeroki ekran (widżet ma 1080 px szerokości). Temperatura procesora Intel też jest odczytywana; odczyty kart NVIDIA nie działają. Liczba pakietów wymaga `rpm`.
+- Widżet: Linux z end4-pC, procesor i karta AMD; widżet skaluje się z ekranem. Temperatura procesora Intel też jest odczytywana; odczyty kart NVIDIA nie działają. Liczba pakietów wymaga `rpm`.
 - Rejestrator: MangoHud, Python 3, karta AMD, terminal (kitty, foot, alacritty lub konsole); do testu kosztu `glxgears`. Instalator dopisuje do `~/.config/hypr/custom/rules.lua` regułę okna menu (kopia: `rules.lua.before-recorder`).
 
 ## Na czym testuję

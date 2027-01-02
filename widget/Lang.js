@@ -46,7 +46,6 @@ var t = {
     loadavg: "Load 1 / 5 / 15 min",
     packages: "Packages",
     netNone: "none",
-    ip: "IP address",
     sinceBoot: "Since boot ↓ / ↑",
     simple: "Simple view",
     advanced: "Advanced view",

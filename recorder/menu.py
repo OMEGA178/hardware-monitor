@@ -4,6 +4,7 @@ import contextlib, io, json, os, re, select, shutil, subprocess, sys, tempfile, 
 from pathlib import Path
 
 import porownaj
+import steam
 from porownaj import tr, AKCENT, SZARY, GRUBY, ZIELONY, CZERWONY, ODWR, RESET
 
 DIR = Path(__file__).resolve().parent
@@ -22,7 +23,7 @@ def klawisz():
         while not select.select([0], [], [], 0.2)[0]:
             if rozmiar() != byl:
                 return "resize"
-        return os.read(0, 16).decode(errors="ignore")
+        return os.read(0, 1024).decode(errors="ignore")
     finally:
         termios.tcsetattr(0, termios.TCSADRAIN, stare)
 
@@ -115,7 +116,9 @@ def pokaz(podtytul, funkcja):
             sys.exit(0)
         if k in ("\n", "\r"):
             return
-        od += {"\x1b[A": -1, "k": -1, "\x1b[B": 1, "j": 1, "\x1b[5~": -miejsce, "\x1b[6~": miejsce, " ": miejsce}.get(k, 0)
+        # kółko myszy przysyła po kilka strzałek naraz
+        ruchy = {"\x1b[A": -1, "k": -1, "\x1b[B": 1, "j": 1, "\x1b[5~": -miejsce, "\x1b[6~": miejsce, " ": miejsce}
+        od += sum(ruchy.get(z, 0) for z in re.findall(r"\x1b\[[0-9]*[A-Z~]|.", k))
 
 def gra_z_mangohud():
     """Czy dziala gra z zaladowanym MangoHud (tylko wtedy da sie liczyc klatki)."""
@@ -171,14 +174,59 @@ def opcja_steam():
     linia = f"{DIR}/klatki.sh %command%"
     pisz(tr("Wklej w Steam: gra → Właściwości → Opcje uruchamiania:") + f"\n\n  {AKCENT}{linia}{RESET}")
     if shutil.which("wl-copy"):
-        subprocess.run(["wl-copy", linia])
+        # wl-copy zostaje w tle; bez odcięcia od terminala okno menu nie chce się zamknąć
+        subprocess.run(["wl-copy", linia], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         pisz(f"\n{ZIELONY}✓{RESET} " + tr("Skopiowane do schowka."))
     if not shutil.which("mangohud"):
         pisz(f"\n{CZERWONY}!{RESET} " + tr("Brak MangoHud: sudo dnf install mangohud"))
 
+def przelacz_wszystkie():
+    u = steam.ustawienia()
+    u["wszystkie"] = not u["wszystkie"]
+    steam.zapisz(u)
+
+def wybor_gier():
+    i = 0
+    while True:
+        u, gry = steam.ustawienia(), steam.gry()
+        if not gry:
+            return pokaz(tr("Gry nagrywane automatycznie"), lambda: pisz(tr("Nie znaleziono gier Steam.")))
+        pozycje = [(None, ("[x] " if u["wszystkie"] or g in u["gry"] else "[ ] ") + n, "") for g, n in gry.items()]
+        w = wybierz(tr("Enter – zaznacz lub odznacz, Esc – wróć"), pozycje, i)
+        if w is None:
+            return
+        i, appid = w, list(gry)[w]
+        # odznaczenie przy „wszystkich” zamienia je na listę pozostałych
+        zaznaczone = set(gry) if u["wszystkie"] else set(u["gry"])
+        steam.zapisz({"wszystkie": False, "gry": sorted(zaznaczone ^ {appid})})
+
+def stan_auto():
+    try:
+        czeka = steam.brakujace()
+    except OSError:
+        return ""
+    if not czeka:
+        return "Działa przy każdym uruchomieniu wybranej gry"
+    return "Zamknij raz Steam, żeby dokończyć (gry do dopisania: %d)"
+
+def opis_auto():
+    o = stan_auto()
+    return tr(o) % len(steam.brakujace()) if "%d" in o else tr(o)
+
+def tryb_nakladki():
+    if (DIR / "bez-nakladki").exists():
+        return "wyłączona"
+    return "pełna" if (DIR / "pelna-nakladka").exists() else "lekka"
+
 def nakladka():
-    plik = DIR / "pelna-nakladka"
-    plik.unlink() if plik.exists() else plik.touch()
+    """Kolejno: lekka → pełna → wyłączona."""
+    tryb = tryb_nakladki()
+    (DIR / "pelna-nakladka").unlink(missing_ok=True)
+    (DIR / "bez-nakladki").unlink(missing_ok=True)
+    if tryb == "lekka":
+        (DIR / "pelna-nakladka").touch()
+    elif tryb == "pełna":
+        (DIR / "bez-nakladki").touch()
 
 def fps_testu(przedrostek, env):
     """Sredni FPS glxgears przez ok. 15 s (pierwszy odczyt odrzucany)."""
@@ -201,8 +249,10 @@ def test_kosztu():
     bez = fps_testu(["stdbuf", "-oL"], env)
     with tempfile.TemporaryDirectory() as tmp:
         konfig = "fps,cpu_temp,gpu_temp,frame_timing=0"
-        if (DIR / "pelna-nakladka").exists():
+        if tryb_nakladki() == "pełna":
             konfig = "read_cfg"
+        elif tryb_nakladki() == "wyłączona":
+            konfig = "fps,alpha=0,background_alpha=0,text_outline=0,frame_timing=0"
         env["MANGOHUD_CONFIG"] = f"{konfig},autostart_log=1,log_duration=0,log_interval=0,output_folder={tmp}"
         z = fps_testu(["mangohud", "stdbuf", "-oL"], env)
     if not bez or not z:
@@ -223,16 +273,21 @@ def menu():
         porownanie()
     i = 0
     while True:
-        pelna = (DIR / "pelna-nakladka").exists()
+        tryb = tryb_nakladki()
         akcje = [("NAGRYWANIE", "Zatrzymaj nagrywanie" if aktywny() else "Nagrywaj", "Klatki w grze i temperatury komputera naraz",
                   lambda: pokaz(tr("NAGRYWANIE"), stop if aktywny() else start)),
                  ("WYNIKI", "Dwie ostatnie sesje", "FPS, przycinki i temperatury: co lepsze, co gorsze", porownanie),
                  (None, "Wybrane sesje", "Wskazujesz dwie sesje strzałkami", wybrane),
                  (None, "Lista sesji", "Daty i czas trwania nagrań", lambda: pokaz(tr("Lista sesji"), lambda: porownaj.lista())),
                  ("USTAWIENIA", "Ustawienie gry", "Raz na grę: linijka do opcji uruchamiania w Steam", lambda: pokaz("Steam", opcja_steam)),
-                 (None, "Nakładka w grze: pełna" if pelna else "Nakładka w grze: lekka",
-                  "Lekka (FPS i temperatury) obciąża mniej; działa od następnego startu gry", nakladka),
+                 (None, "Nakładka w grze: " + tryb,
+                  "Nic nie widać w grze, a klatki i temperatury nadal się nagrywają" if tryb == "wyłączona"
+                  else "Lekka (FPS i temperatury) obciąża mniej; działa od następnego startu gry", nakladka),
                  (None, "Test kosztu nakładki", "Ok. 30 s, bez gry: ile czasu zabiera licznik", lambda: pokaz(tr("Test kosztu nakładki"), test_kosztu))]
+        wszystkie = steam.ustawienia()["wszystkie"]
+        opis = opis_auto()
+        akcje[4:4] = [("AUTOMATYCZNE NAGRYWANIE", "Każda gra Steam: " + ("włączone" if wszystkie else "wyłączone"), opis, przelacz_wszystkie),
+                      (None, "Wybierz gry", opis, wybor_gier)]
         w = wybierz(podsumowanie(), [(tr(s) if s else None, tr(n), tr(o) if o else "") for s, n, o, _ in akcje], i)
         if w is None:
             return

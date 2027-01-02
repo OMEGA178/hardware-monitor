@@ -46,7 +46,6 @@ var t = {
     loadavg: "Obciążenie 1 / 5 / 15 min",
     packages: "Pakiety",
     netNone: "brak",
-    ip: "Adres IP",
     sinceBoot: "Od startu ↓ / ↑",
     simple: "Widżet prosty",
     advanced: "Widżet zaawansowany",

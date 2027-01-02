@@ -410,7 +410,6 @@ WidgetCard {
                 Row2 { name: root.t.loadavg; value: root.d ? root.d.sys.loadavg.map(v => v.toFixed(2)).join("  ") : "" }
                 Row2 { name: root.t.packages; value: root.d ? root.d.info.rpm + " rpm  ·  " + root.d.info.flatpak + " flatpak" : "" }
                 Row2 { name: root.t.network; value: root.d?.netInfo ? root.d.netInfo.iface + (root.d.netInfo.link ? "  ·  " + root.d.netInfo.link + " Mb/s" : "") : root.t.netNone }
-                Row2 { name: root.t.ip; value: root.d?.netInfo?.ip ?? "–" }
                 Row2 { name: root.t.sinceBoot; value: root.d?.netInfo ? root.f(root.d.netInfo.rxTotal, 2) + " / " + root.f(root.d.netInfo.txTotal, 2) + " GB" : "–" }
                 Repeater {
                     model: root.d?.info.drives.length ?? 0

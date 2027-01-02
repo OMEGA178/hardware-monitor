@@ -8,12 +8,12 @@ import csv, datetime as dt, glob, json, os, shutil, statistics as st, sys
 KAT = os.path.expanduser("~/pomiary")
 
 AKCENT, SZARY, GRUBY, ZIELONY, CZERWONY, ODWR, RESET = (
-    ("\033[36m", "\033[90m", "\033[1m", "\033[32m", "\033[31m", "\033[7m", "\033[0m")
+    ("\033[36m", "\033[90m", "\033[1m", "\033[38;2;110;220;130m", "\033[38;2;255;95;95m", "\033[7m", "\033[0m")
     if sys.stdout.isatty() else ("",) * 7)
 
 EN = {
     'KOSZT NAKŁADKI I REJESTRATORA': 'OVERLAY AND RECORDER COST',
-    'Rejestrator: CPU [% wątku]': 'Recorder: CPU [% of a thread]',
+    'Rejestrator: CPU [% wątku]': 'Recorder: CPU [% thread]',
     'Rejestrator: RAM [MB]': 'Recorder: RAM [MB]',
     'Zapis klatek [MB/min]': 'Frame log [MB/min]',
     'Wpływ nakładki na FPS: nie zmierzony (menu → Test kosztu nakładki).': 'Overlay FPS impact: not measured (menu → Overlay cost test).',
@@ -28,6 +28,8 @@ EN = {
     'Ok. 30 s, bez gry: ile czasu zabiera licznik': 'About 30 s, no game: how much time the counter takes',
     'Nakładka w grze: lekka': 'In-game overlay: light',
     'Nakładka w grze: pełna': 'In-game overlay: full',
+    'Nakładka w grze: wyłączona': 'In-game overlay: off',
+    'Nic nie widać w grze, a klatki i temperatury nadal się nagrywają': 'Nothing on screen in game, frames and temperatures are still recorded',
     'Lekka (FPS i temperatury) obciąża mniej; działa od następnego startu gry': 'Light (FPS and temperatures) costs less; applies from the next game start',
     'Zamknij najpierw grę, test byłby zafałszowany.': 'Close the game first, the test would be skewed.',
     'Test potrzebuje glxgears i mangohud.': 'The test needs glxgears and mangohud.',
@@ -37,6 +39,12 @@ EN = {
     'z nakładką': 'with overlay',
     'klatka': 'per frame',
     'WYNIKI': 'RESULTS',
+    'AUTOMATYCZNE NAGRYWANIE': 'AUTOMATIC RECORDING', 'Każda gra Steam: włączone': 'Every Steam game: on',
+    'Każda gra Steam: wyłączone': 'Every Steam game: off', 'Wybierz gry': 'Choose games',
+    'Gry nagrywane automatycznie': 'Games recorded automatically', 'Nie znaleziono gier Steam.': 'No Steam games found.',
+    'Enter – zaznacz lub odznacz, Esc – wróć': 'Enter - tick or untick, Esc - back',
+    'Działa przy każdym uruchomieniu wybranej gry': 'Applies every time a chosen game starts',
+    'Zamknij raz Steam, żeby dokończyć (gry do dopisania: %d)': 'Close Steam once to finish (games to set up: %d)',
     'USTAWIENIA': 'SETTINGS',
     "Temperatury i obciążenie: nagrywane.": "Temperatures and load: recording.", "Klatki w grze: nagrywane.": "Game frames: recording.",
     "Klatki: brak gry z licznikiem. Zaczną się same po uruchomieniu gry.": "Frames: no game with the counter running. They start by themselves when the game starts.",
@@ -68,7 +76,7 @@ EN = {
     'TEMPERATURY': 'TEMPERATURES',
     'OBCIĄŻENIE': 'LOAD',
     'parametr': 'metric',
-    "Czas w bitwach [min]": "Time in game [min]", "FPS średnio": "Average FPS", "FPS 1% najgorszych": "1% low FPS",
+    "Czas w grze [min]": "Time in game [min]", "FPS średnio": "Average FPS", "FPS 1% najgorszych": "1% low FPS",
     "FPS 0,1% najgorszych": "0.1% low FPS", "Czas klatki, mediana [ms]": "Median frame time [ms]",
     "Przycinki na minutę": "Stutters per minute", "Temp. CPU [°C]": "CPU temp [°C]", "Temp. GPU [°C]": "GPU temp [°C]",
     "Hotspot GPU [°C]": "GPU hotspot [°C]", "Pamięć GPU [°C]": "GPU memory [°C]", "Ciecz [°C]": "Coolant [°C]",
@@ -129,6 +137,9 @@ def klatki_sesji(p):
                 continue
             if e0 is None:
                 e0 = el
+            # po uśpieniu lub zminimalizowaniu gry MangoHud zapisuje „klatkę” trwającą nawet godziny
+            if ft > 5000:
+                continue
             sek.setdefault(int((el - e0) / 1e9), []).append(ft)
     zero = start.replace(microsecond=0)
     return {zero + dt.timedelta(seconds=s): v for s, v in sek.items()}
@@ -136,7 +147,7 @@ def klatki_sesji(p):
 def sesja(p, komp):
     """Wynik sesji; liczony raz, potem z pamieci podrecznej (~/pomiary/.cache)."""
     klucz = [os.path.getsize(p), os.stat(p).st_mtime_ns,
-             sum(os.path.getsize(k) for k in glob.glob(KAT + "/komputer_*.csv")), 2]
+             sum(os.path.getsize(k) for k in glob.glob(KAT + "/komputer_*.csv")), 3]
     plik = f"{KAT}/.cache/{os.path.basename(p)}.json"
     try:
         with open(plik) as f:
@@ -169,7 +180,7 @@ def policz(p, komp):
         med = st.median(f)
         przyc += sum(1 for v in f if v > 2 * med and v > med + 8)
     wolne = lambda cz: 1000 / st.mean(ft[-max(1, int(len(ft) * cz)):])
-    m = {"Czas w bitwach [min]": (len(wyb) / 60, 0),
+    m = {"Czas w grze [min]": (len(wyb) / 60, 0),
          "FPS średnio": (1000 * len(ft) / sum(ft), 1),
          "FPS 1% najgorszych": (wolne(0.01), 1),
          "FPS 0,1% najgorszych": (wolne(0.001), 1),
@@ -215,7 +226,7 @@ def lista(margines=""):
     if not pliki_sesji():
         print(margines + tr("Brak sesji."))
 
-SEKCJE = {"Czas w bitwach [min]": "PŁYNNOŚĆ", "Temp. CPU [°C]": "TEMPERATURY", "Użycie CPU [%]": "OBCIĄŻENIE",
+SEKCJE = {"Czas w grze [min]": "PŁYNNOŚĆ", "Temp. CPU [°C]": "TEMPERATURY", "Użycie CPU [%]": "OBCIĄŻENIE",
           "Rejestrator: CPU [% wątku]": "KOSZT NAKŁADKI I REJESTRATORA", "Zapis klatek [MB/min]": "KOSZT NAKŁADKI I REJESTRATORA"}
 
 def koszt_nakladki(fps_klatka_ms):
@@ -249,17 +260,17 @@ def porownaj(numery=None, margines="", szer=None):
         return pisz(tr("Potrzebne są dwie sesje z co najmniej 30 s gry."))
     (pa, a), (pb, b) = para
     procent = szer >= 60
-    nazwa = max(18, szer - (37 if procent else 31))
+    nazwa = max(14, szer - (37 if procent else 31))
     kreska = f"{SZARY}{'─' * (szer - 1)}{RESET}"
     pisz(f"{AKCENT}A{RESET}  {opis(pa)}")
     pisz(f"{AKCENT}B{RESET}  {opis(pb)}")
     pisz()
-    pisz(f"{SZARY}{tr('parametr'):{nazwa}}{'A':>8}{'B':>8}{tr('różnica'):>9}{'%' if procent else '':>6}{RESET}")
+    pisz(f"{SZARY}{tr('parametr'):{nazwa}}{'A':>8}{'B':>8}{tr('różnica'):>9}{'%' if procent else '':>7}{RESET}")
+    pisz(kreska)
     sekcja, lepiej, gorzej = None, 0, 0
     for n in dict.fromkeys([*a, *b]):
         if n in SEKCJE and SEKCJE[n] != sekcja:
             sekcja = SEKCJE[n]
-            pisz(kreska)
             pisz(f"{AKCENT}{GRUBY}{tr(sekcja)}{RESET}")
         etykieta = tr(n)[:nazwa - 1]
         x, znak = a.get(n) or (None, b[n][1])
@@ -269,13 +280,13 @@ def porownaj(numery=None, margines="", szer=None):
             continue
         d = y - x
         ocena = ""
-        if znak and abs(d) > 0.02 * abs(x):
+        if znak and abs(d) >= 0.05 and abs(d) > 0.02 * abs(x):
             dobrze = d * znak > 0
             lepiej, gorzej = lepiej + dobrze, gorzej + (not dobrze)
             ocena = f"{ZIELONY if dobrze else CZERWONY}{'▲' if d > 0 else '▼'}{RESET}"
-        proc = (f"{100 * d / x:+.0f}%" if x else "-") if procent else ""
-        pisz(f"{etykieta:{nazwa}}{x:8.1f}{y:8.1f}{d:+9.1f}{proc:>6} {ocena}")
-    pisz(kreska)
+        # od 1000% czytelniejsza jest krotność
+        proc = ("-" if not x else f"×{y / x:.0f}" if abs(d / x) >= 10 else f"{100 * d / x:+.0f}%") if procent else ""
+        pisz(f"{etykieta:{nazwa}}{x:8.1f}{y:8.1f}{d:+9.1f}{proc:>7} {ocena}")
     pisz(f"{ZIELONY}{tr('lepiej')}: {lepiej}{RESET}   {CZERWONY}{tr('gorzej')}: {gorzej}{RESET}   "
          f"{SZARY}({tr('B względem A, różnice powyżej 2%')}){RESET}")
     for linia in koszt_nakladki(b["Czas klatki, mediana [ms]"][0]):

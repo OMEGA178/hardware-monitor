@@ -2,38 +2,84 @@
 
 # Monitor sprzętu
 
-Widżet pulpitu dla [end4-pC](https://github.com/pctrade/end4-pC): procesor, karta graficzna, RAM, dyski, sieć, obciążenie każdego wątku, wentylatory i temperatury.
+Widżet pulpitu dla [end4-pC](https://github.com/pctrade/end4-pC) z opcjonalnym rejestratorem wydajności w grach.
 
-Wskaźniki animują się w 24 Hz, odczyty przychodzą 2 razy na sekundę. Słupki wątków procesora pokazują procent, a ich wysokość ma skalę pierwiastkową, żeby małe obciążenia były widoczne.
+![Monitor sprzętu](docs/monitor-pl.gif)
 
-![Monitor sprzętu](docs/monitor-pl.png)
+*Obciążenie, temperatury, sieć, dyski, partycje i procesy w animacji to dane przykładowe.*
 
-*Sieć, partycje i procesy na zrzucie to dane przykładowe.*
+- [Widżet](#widżet)
+- [Instalacja](#instalacja)
+- [Rejestrator wydajności](#rejestrator-wydajności-opcjonalny)
+- [Wymagania](#wymagania)
+- [Na czym testuję](#na-czym-testuję)
+
+## Widżet
+| Sekcja | Co pokazuje |
+|---|---|
+| Wskaźniki | procesor, karta graficzna, RAM, VRAM i dysk systemowy, z temperaturami, zegarami i mocą |
+| Wykresy | obciążenie, temperatury, transfer sieci i dysków |
+| Wątki procesora | obciążenie i zegar każdego wątku |
+| Procesy i partycje | co najbardziej zajmuje procesor i RAM, miejsce na zamontowanych partycjach |
+| Karta graficzna | hotspot i temperatura pamięci, limit mocy, napięcie, wentylator, łącze PCIe |
+| Chłodzenie i czujniki | obroty wentylatorów i pompy, temperatury dysków, RAM i płyty |
+| Komputer | płyta główna, BIOS, średnie obciążenie, pakiety, łącze sieciowe, dyski |
+
+- Wskaźniki animują się w 24 Hz, odczyty przychodzą 2 razy na sekundę.
+- Słupki wątków pokazują procent, a ich wysokość ma skalę pierwiastkową, żeby małe obciążenia były widoczne.
+- Widżet nie odczytuje i nie pokazuje adresu IP.
 
 ## Instalacja
 ```sh
-./install.sh pl
+git clone https://github.com/OMEGA178/hardware-monitor
+cd hardware-monitor
+./install.sh pl      # albo: ./install.sh en
 ```
 Zrestartuj powłokę (Ctrl+Super+R), dodaj widżet zasobów, najedź na niego i wybierz **Widżet zaawansowany**.
 
+Instalator pyta, czy dodać rejestrator. Bez zgody instaluje się sam widżet. Sam rejestrator: `./recorder/install.sh pl`.
+
 ## Rejestrator wydajności (opcjonalny)
-Zapisuje klatki w grze (MangoHud) razem z temperaturami i obciążeniem komputera, a potem porównuje sesje: FPS, 1% i 0,1% najgorszych, przycinki na minutę, temperatury i koszt samej nakładki. Instalator pyta, czy go zainstalować; bez zgody instaluje się sam widżet.
+Zapisuje klatki w grze (MangoHud) razem z temperaturami i obciążeniem komputera, a potem porównuje sesje. Po instalacji na widżecie są przyciski **Nagrywaj**, **Porównaj** i **Menu**.
 
-| ![Menu](docs/menu-pl.png) |
-|---|
+![Menu rejestratora](docs/menu-pl.png)
 
-Na widżecie pojawiają się wtedy przyciski **Nagrywaj**, **Porównaj** i **Menu**.
+### Wyniki
+Średni FPS, 1% i 0,1% najgorszych, mediana czasu klatki, przycinki na minutę, temperatury, zegary, moc, pamięć i koszt samego rejestratora. Zielony znaczy lepiej, czerwony gorzej (różnice powyżej 2%). „Klatki” dłuższe niż 5 s (uśpiona lub zminimalizowana gra) są pomijane.
 
-1. Raz dla każdej gry wklej w Steam (Właściwości → Opcje uruchamiania) linijkę z menu („Ustawienie gry”): `/home/UŻYTKOWNIK/pomiary/klatki.sh %command%`.
-2. Graj. Nagrywanie rusza samo, pliki trafiają do `~/pomiary`.
+![Porównanie dwóch sesji](docs/results-pl.png)
+
+*Dane przykładowe.*
+
+### Automatyczne nagrywanie
+- **Każda gra Steam**: jeden przełącznik w menu.
+- **Wybierz gry**: zaznaczasz gry na liście zainstalowanych.
+
+![Wybór gier](docs/games-pl.png)
+
+*Przykładowe nazwy gier.*
+
+Nagrywanie zaczyna się i kończy razem z grą. Mała usługa użytkownika (`rejestrator-steam`) dopisuje `klatki.sh` do opcji uruchamiania wybranych gier w Steam i zachowuje pozostałe opcje. Działający Steam nadpisuje ten plik, więc po zaznaczeniu nowych gier **zamknij raz Steam**. Wyłączenie usługi: `systemctl --user disable --now rejestrator-steam`.
+
+### Ustawienie ręczne (bez listy)
+1. Wklej w Steam (Właściwości → Opcje uruchamiania) linijkę z menu („Ustawienie gry”): `/home/UŻYTKOWNIK/pomiary/klatki.sh %command%`.
+2. Graj. Pliki trafiają do `~/pomiary`.
 3. Po drugiej sesji porównaj je z menu albo komendą `porownaj` (`~/.local/bin`).
 
-Nakładka w grze jest domyślnie lekka (FPS i temperatury); pełną, z twojej konfiguracji MangoHud, włączysz w menu. Test kosztu nakładki używa `glxgears`, więc jego wynik to przybliżenie.
+### Nakładka w grze
+| Tryb | Co widać |
+|---|---|
+| lekka (domyślnie) | FPS i temperatury |
+| pełna | twoja konfiguracja MangoHud |
+| wyłączona | nic; klatki i temperatury nadal się nagrywają |
 
-Wymaga: MangoHud, Python 3, karta AMD, terminal (kitty, foot, alacritty lub konsole); do testu kosztu `glxgears`. Instalator dopisuje do `~/.config/hypr/custom/rules.lua` regułę okna menu (kopia: `rules.lua.before-recorder`). Sam rejestrator można zainstalować przez `./recorder/install.sh pl`.
+Prawy Shift + F12 ukrywa ją i pokazuje. Zmiana działa od następnego uruchomienia gry. Nakładki nie sprawdzałem w grach z anty-cheatem; zaznaczasz je na własne ryzyko.
 
-## Najlepiej działa na
-Linuksie z end4-pC, z procesorem i kartą AMD oraz szerokim ekranem (widżet ma 1080 px szerokości). Temperatura procesora Intel też jest odczytywana; odczyty kart NVIDIA nie działają. Liczba pakietów wymaga `rpm`.
+Test kosztu nakładki używa `glxgears`, więc jego wynik to przybliżenie.
+
+## Wymagania
+- Widżet: Linux z end4-pC, procesor i karta AMD, szeroki ekran (widżet ma 1080 px szerokości). Temperatura procesora Intel też jest odczytywana; odczyty kart NVIDIA nie działają. Liczba pakietów wymaga `rpm`.
+- Rejestrator: MangoHud, Python 3, karta AMD, terminal (kitty, foot, alacritty lub konsole); do testu kosztu `glxgears`. Instalator dopisuje do `~/.config/hypr/custom/rules.lua` regułę okna menu (kopia: `rules.lua.before-recorder`).
 
 ## Na czym testuję
 - Fedora 45, Hyprland 0.57.2, quickshell-git 0.3.2, [end4-pC](https://github.com/pctrade/end4-pC)

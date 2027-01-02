@@ -2,38 +2,84 @@
 
 # Hardware monitor
 
-A desktop widget for [end4-pC](https://github.com/pctrade/end4-pC): CPU, GPU, RAM, disks, network, per-thread load, fans and temperatures.
+A desktop widget for [end4-pC](https://github.com/pctrade/end4-pC) with an optional game performance recorder.
 
-The gauges animate at 24 Hz and readings arrive twice per second. The per-thread CPU bars show a percentage, and their height uses a square-root scale so that low loads stay visible.
+![Hardware monitor](docs/monitor-en.gif)
 
-![Hardware monitor](docs/monitor-en.png)
+*Load, temperatures, network, disk, partition and process data in the animation are examples.*
 
-*Network, partition and process data in the screenshot are examples.*
+- [Widget](#widget)
+- [Install](#install)
+- [Performance recorder](#performance-recorder-optional)
+- [Requirements](#requirements)
+- [Tested on](#tested-on)
+
+## Widget
+| Section | What it shows |
+|---|---|
+| Gauges | CPU, GPU, RAM, VRAM and system disk, with temperatures, clocks and power |
+| Charts | load, temperatures, network and disk transfers |
+| CPU threads | load and clock of every thread |
+| Processes and partitions | top CPU and RAM users, space on mounted partitions |
+| Graphics card | hotspot and memory temperature, power limit, voltage, fan, PCIe link |
+| Cooling and sensors | fan and pump speeds, drive, RAM and board temperatures |
+| Computer | motherboard, BIOS, load average, packages, network link, drives |
+
+- The gauges animate at 24 Hz, readings arrive twice per second.
+- The per-thread bars show a percentage; their height uses a square-root scale so that low loads stay visible.
+- The widget does not read or show your IP address.
 
 ## Install
 ```sh
-./install.sh en
+git clone https://github.com/OMEGA178/hardware-monitor
+cd hardware-monitor
+./install.sh en      # or: ./install.sh pl
 ```
 Restart the shell (Ctrl+Super+R), add the resources widget, hover it and pick **Advanced view**.
 
+The installer asks whether to add the recorder. Without a yes only the widget is installed. The recorder alone: `./recorder/install.sh en`.
+
 ## Performance recorder (optional)
-Records game frames (MangoHud) together with temperatures and system load, then compares sessions: FPS, 1% and 0.1% lows, stutters per minute, temperatures and the cost of the overlay itself. The installer asks whether to install it; without a yes only the widget is installed.
+Records game frames (MangoHud) together with temperatures and system load, then compares sessions. With the recorder installed the widget shows **Record**, **Compare** and **Menu** buttons.
 
-| ![Menu](docs/menu-en.png) |
-|---|
+![Recorder menu](docs/menu-en.png)
 
-The widget then shows **Record**, **Compare** and **Menu** buttons.
+### Results
+Average FPS, 1% and 0.1% lows, median frame time, stutters per minute, temperatures, clocks, power, memory and the cost of the recorder itself. Green means better, red means worse (differences over 2%). "Frames" longer than 5 s (a suspended or minimised game) are left out.
 
-1. Once per game, paste the line from the menu ("Game setup") into Steam (Properties → Launch options): `/home/YOU/pomiary/klatki.sh %command%`.
-2. Play. Recording starts by itself, files go to `~/pomiary`.
+![Comparison of two sessions](docs/results-en.png)
+
+*Sample data.*
+
+### Automatic recording
+- **Every Steam game**: one switch in the menu.
+- **Choose games**: tick games on the list of installed ones.
+
+![Choosing games](docs/games-en.png)
+
+*Sample game names.*
+
+Recording starts and stops with the game. A small user service (`rejestrator-steam`) adds `klatki.sh` to the Steam launch options of the chosen games and keeps your other options. Steam overwrites that file while it runs, so **close Steam once** after choosing new games. To turn the service off: `systemctl --user disable --now rejestrator-steam`.
+
+### Manual setup (without the list)
+1. Paste the line from the menu ("Game setup") into Steam (Properties → Launch options): `/home/YOU/pomiary/klatki.sh %command%`.
+2. Play. Files go to `~/pomiary`.
 3. After the second session compare them from the menu or with `porownaj` (`~/.local/bin`).
 
-The in-game overlay is light by default (FPS and temperatures); the menu switches to the full one from your MangoHud config. The overlay cost test uses `glxgears`, so treat its result as an estimate.
+### In-game overlay
+| Mode | On screen |
+|---|---|
+| light (default) | FPS and temperatures |
+| full | your MangoHud config |
+| off | nothing; frames and temperatures are still recorded |
 
-Needs: MangoHud, Python 3, an AMD card, a terminal (kitty, foot, alacritty or konsole); `glxgears` for the cost test. The installer adds a window rule for the menu to `~/.config/hypr/custom/rules.lua` (backup: `rules.lua.before-recorder`). The recorder alone: `./recorder/install.sh en`.
+Right Shift + F12 hides or shows it. The change applies from the next game start. Games with anti-cheat have not been checked with the overlay; choose them at your own risk.
 
-## Best suited for
-Linux with end4-pC, an AMD CPU and AMD GPU, and a wide screen (the widget is 1080 px wide). Intel CPU temperature is read too; NVIDIA GPU readings are not supported. Package counts need `rpm`.
+The overlay cost test uses `glxgears`, so treat its result as an estimate.
+
+## Requirements
+- Widget: Linux with end4-pC, an AMD CPU and AMD GPU, and a wide screen (the widget is 1080 px wide). Intel CPU temperature is read too; NVIDIA GPU readings are not supported. Package counts need `rpm`.
+- Recorder: MangoHud, Python 3, an AMD card, a terminal (kitty, foot, alacritty or konsole); `glxgears` for the cost test. The installer adds a window rule for the menu to `~/.config/hypr/custom/rules.lua` (backup: `rules.lua.before-recorder`).
 
 ## Tested on
 - Fedora 45, Hyprland 0.57.2, quickshell-git 0.3.2, [end4-pC](https://github.com/pctrade/end4-pC)

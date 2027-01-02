@@ -4,7 +4,7 @@ set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
 dir=$HOME/pomiary
 mkdir -p "$dir" "$HOME/.local/bin"
-cp "$here"/{rejestruj.py,porownaj.py,menu.py,menu.sh,klatki.sh} "$dir/"
+cp "$here"/{rejestruj.py,porownaj.py,menu.py,steam.py,menu.sh,klatki.sh} "$dir/"
 chmod +x "$dir"/{porownaj.py,menu.sh,klatki.sh}
 echo "${1:-en}" > "$dir/lang"
 ln -sf "$dir/porownaj.py" "$HOME/.local/bin/porownaj"

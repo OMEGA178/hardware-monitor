@@ -100,8 +100,7 @@ def network():
         base = f"/sys/class/net/{name}"
         if os.path.exists(base + "/device") and address.get("operstate") == "UP" and address.get("addr_info"):
             speed = num(base + "/speed")
-            return {"iface": name, "ip": address["addr_info"][0]["local"],
-                    "link": speed if speed and speed > 0 else None,
+            return {"iface": name, "link": speed if speed and speed > 0 else None,
                     "rxTotal": (num(base + "/statistics/rx_bytes") or 0) / 1e9,
                     "txTotal": (num(base + "/statistics/tx_bytes") or 0) / 1e9}
     return None

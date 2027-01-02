@@ -16,8 +16,9 @@ if [[ -f $rules ]] && ! grep -q perf-recorder "$rules"; then
 
 -- performance recorder menu: large centred window
 hl.window_rule({ match = { class = "^perf-recorder$" }, float = true })
-hl.window_rule({ match = { class = "^perf-recorder$" }, size = { "(monitor_w*0.40)", "(monitor_h*0.70)" } })
+hl.window_rule({ match = { class = "^perf-recorder$" }, size = { "(monitor_w*0.40)", "(monitor_h*0.76)" } })
 hl.window_rule({ match = { class = "^perf-recorder$" }, center = true })
+hl.window_rule({ match = { class = "^perf-recorder$" }, opacity = "1.0 override 1.0 override" })
 LUA
     command -v hyprctl >/dev/null && hyprctl reload >/dev/null || true
 fi

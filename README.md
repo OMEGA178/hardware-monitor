@@ -45,7 +45,7 @@ Records game frames (MangoHud) together with temperatures and system load, then 
 ![Recorder menu](docs/menu-en.png)
 
 ### Results
-Average FPS, 1% and 0.1% lows, median frame time, stutters per minute, temperatures, clocks, power, memory and the cost of the recorder itself. Green means better, red means worse (differences over 2%). "Frames" longer than 5 s (a suspended or minimised game) are left out.
+Average FPS, 1% and 0.1% lows, median frame time, stutters per minute, temperatures, clocks, power, memory and the cost of the recorder itself. Green means better, red means worse (differences over 2%). A summary at the bottom says by how many percent performance (average FPS) and smoothness (1% lows) changed. Esc goes back one step, q closes the menu. "Frames" longer than 5 s (a suspended or minimised game) are left out.
 
 ![Comparison of two sessions](docs/results-en.png)
 

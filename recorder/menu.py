@@ -59,7 +59,7 @@ def podsumowanie():
         return tr("Brak sesji.")
     return f"{tr('Sesje')}: {len(pliki)}  ·  {tr('ostatnia')}: {porownaj.data(pliki[-1]):%d.%m %H:%M}"
 
-def wybierz(podtytul, pozycje, start=0):
+def wybierz(podtytul, pozycje, start=0, glowne=False):
     """pozycje: (naglowek sekcji lub None, nazwa, opis). Zwraca numer albo None."""
     i = start
     while True:
@@ -74,13 +74,16 @@ def wybierz(podtytul, pozycje, start=0):
                     pisz(f"       {SZARY}{opis[:szerokosc() - 8]}{RESET}")
             else:
                 pisz(f"   {SZARY}{numer}{RESET}  {nazwa}")
-        pisz(f"\n  {SZARY}↑↓ {tr('wybór')}   Enter {tr('uruchom')}   Esc / q {tr('zamknij')}{RESET}")
+        klawisze = f"Esc / q {tr('zamknij')}" if glowne else f"Esc {tr('wróć')}   q {tr('zamknij')}"
+        pisz(f"\n  {SZARY}↑↓ {tr('wybór')}   Enter {tr('uruchom')}   {klawisze}{RESET}")
         sys.stdout.flush()
         k = klawisz()
         if k == "resize":
             continue
-        if k in ZAMKNIJ:
+        if k == "\x1b":
             return None
+        if k in ZAMKNIJ:
+            sys.exit(0)
         if k in ("\x1b[A", "k"):
             i = (i - 1) % len(pozycje)
         elif k in ("\x1b[B", "j"):
@@ -109,13 +112,13 @@ def pokaz(podtytul, funkcja):
         for l in linie[od:od + miejsce]:
             print(margines() + l.strip("\r") if not l.startswith(margines()) else l)
         przewijanie = f"↑↓ {tr('przewiń')} ({od + 1}–{min(len(linie), od + miejsce)}/{len(linie)})   " if len(linie) > miejsce else ""
-        pisz(f"\n {SZARY}{przewijanie}Enter {tr('wróć')}   Esc / q {tr('zamknij')}{RESET}")
+        pisz(f"\n {SZARY}{przewijanie}Esc / Enter {tr('wróć')}   q {tr('zamknij')}{RESET}")
         sys.stdout.flush()
         k = klawisz()
+        if k in ("\x1b", "\n", "\r"):
+            return
         if k in ZAMKNIJ:
             sys.exit(0)
-        if k in ("\n", "\r"):
-            return
         # kółko myszy przysyła po kilka strzałek naraz
         ruchy = {"\x1b[A": -1, "k": -1, "\x1b[B": 1, "j": 1, "\x1b[5~": -miejsce, "\x1b[6~": miejsce, " ": miejsce}
         od += sum(ruchy.get(z, 0) for z in re.findall(r"\x1b\[[0-9]*[A-Z~]|.", k))
@@ -288,7 +291,7 @@ def menu():
         opis = opis_auto()
         akcje[4:4] = [("AUTOMATYCZNE NAGRYWANIE", "Każda gra Steam: " + ("włączone" if wszystkie else "wyłączone"), opis, przelacz_wszystkie),
                       (None, "Wybierz gry", opis, wybor_gier)]
-        w = wybierz(podsumowanie(), [(tr(s) if s else None, tr(n), tr(o) if o else "") for s, n, o, _ in akcje], i)
+        w = wybierz(podsumowanie(), [(tr(s) if s else None, tr(n), tr(o) if o else "") for s, n, o, _ in akcje], i, glowne=True)
         if w is None:
             return
         i = w

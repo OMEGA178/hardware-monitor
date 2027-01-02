@@ -8,7 +8,7 @@ import csv, datetime as dt, glob, json, os, shutil, statistics as st, sys
 KAT = os.path.expanduser("~/pomiary")
 
 AKCENT, SZARY, GRUBY, ZIELONY, CZERWONY, ODWR, RESET = (
-    ("\033[36m", "\033[90m", "\033[1m", "\033[38;2;110;220;130m", "\033[38;2;255;95;95m", "\033[7m", "\033[0m")
+    ("\033[38;2;100;200;220m", "\033[38;2;135;138;155m", "\033[1m", "\033[38;2;110;220;130m", "\033[38;2;255;95;95m", "\033[7m", "\033[0m")
     if sys.stdout.isatty() else ("",) * 7)
 
 EN = {
@@ -39,6 +39,8 @@ EN = {
     'z nakładką': 'with overlay',
     'klatka': 'per frame',
     'WYNIKI': 'RESULTS',
+    'PODSUMOWANIE': 'SUMMARY', 'Wydajność': 'Performance', 'Płynność': 'Smoothness', 'bez zmian': 'no change',
+    'lepiej o': 'better by', 'gorzej o': 'worse by', 'Uwaga: to dwie różne gry.': 'Note: these are two different games.',
     'AUTOMATYCZNE NAGRYWANIE': 'AUTOMATIC RECORDING', 'Każda gra Steam: włączone': 'Every Steam game: on',
     'Każda gra Steam: wyłączone': 'Every Steam game: off', 'Wybierz gry': 'Choose games',
     'Gry nagrywane automatycznie': 'Games recorded automatically', 'Nie znaleziono gier Steam.': 'No Steam games found.',
@@ -241,6 +243,24 @@ def koszt_nakladki(fps_klatka_ms):
     return [f"{tr('Koszt nakładki na klatkę')}: {k['ms']:.3f} ms  ({tr('test z')} {k['kiedy']})",
             f"{tr('Przy klatce z sesji B to ok.')} {100 * k['ms'] / fps_klatka_ms:.1f}% FPS"]
 
+def podsumuj(pa, a, pb, b):
+    """Ogólna ocena B względem A: średni FPS i 1% najgorszych (płynność)."""
+    wynik = [f"{AKCENT}{GRUBY}{tr('PODSUMOWANIE')}{RESET}"]
+    for nazwa, pole in (("Wydajność", "FPS średnio"), ("Płynność", "FPS 1% najgorszych")):
+        x, y = a[pole][0], b[pole][0]
+        if not x:
+            continue
+        p = 100 * (y - x) / x
+        if abs(p) < 2:
+            ocena = tr("bez zmian")
+        else:
+            ocena = (f"{ZIELONY}{tr('lepiej o')} {p:.0f}%{RESET}" if p > 0
+                     else f"{CZERWONY}{tr('gorzej o')} {-p:.0f}%{RESET}")
+        wynik.append(f"{tr(nazwa) + ':':14}{GRUBY}{ocena}{RESET}  {SZARY}({x:.0f} → {y:.0f} FPS){RESET}")
+    if os.path.basename(pa)[:-24] != os.path.basename(pb)[:-24]:
+        wynik.append(f"{SZARY}{tr('Uwaga: to dwie różne gry.')}{RESET}")
+    return wynik
+
 def porownaj(numery=None, margines="", szer=None):
     szer = min(64, szer or shutil.get_terminal_size().columns - 2)
     pliki, komp = pliki_sesji(), None
@@ -267,7 +287,7 @@ def porownaj(numery=None, margines="", szer=None):
     pisz()
     pisz(f"{SZARY}{tr('parametr'):{nazwa}}{'A':>8}{'B':>8}{tr('różnica'):>9}{'%' if procent else '':>7}{RESET}")
     pisz(kreska)
-    sekcja, lepiej, gorzej = None, 0, 0
+    sekcja = None
     for n in dict.fromkeys([*a, *b]):
         if n in SEKCJE and SEKCJE[n] != sekcja:
             sekcja = SEKCJE[n]
@@ -282,13 +302,12 @@ def porownaj(numery=None, margines="", szer=None):
         ocena = ""
         if znak and abs(d) >= 0.05 and abs(d) > 0.02 * abs(x):
             dobrze = d * znak > 0
-            lepiej, gorzej = lepiej + dobrze, gorzej + (not dobrze)
             ocena = f"{ZIELONY if dobrze else CZERWONY}{'▲' if d > 0 else '▼'}{RESET}"
         # od 1000% czytelniejsza jest krotność
         proc = ("-" if not x else f"×{y / x:.0f}" if abs(d / x) >= 10 else f"{100 * d / x:+.0f}%") if procent else ""
         pisz(f"{etykieta:{nazwa}}{x:8.1f}{y:8.1f}{d:+9.1f}{proc:>7} {ocena}")
-    pisz(f"{ZIELONY}{tr('lepiej')}: {lepiej}{RESET}   {CZERWONY}{tr('gorzej')}: {gorzej}{RESET}   "
-         f"{SZARY}({tr('B względem A, różnice powyżej 2%')}){RESET}")
+    for linia in podsumuj(pa, a, pb, b):
+        pisz(linia)
     for linia in koszt_nakladki(b["Czas klatki, mediana [ms]"][0]):
         pisz(SZARY + linia + RESET)
 

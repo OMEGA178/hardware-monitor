@@ -45,7 +45,7 @@ Zapisuje klatki w grze (MangoHud) razem z temperaturami i obciążeniem komputer
 ![Menu rejestratora](docs/menu-pl.png)
 
 ### Wyniki
-Średni FPS, 1% i 0,1% najgorszych, mediana czasu klatki, przycinki na minutę, temperatury, zegary, moc, pamięć i koszt samego rejestratora. Zielony znaczy lepiej, czerwony gorzej (różnice powyżej 2%). „Klatki” dłuższe niż 5 s (uśpiona lub zminimalizowana gra) są pomijane.
+Średni FPS, 1% i 0,1% najgorszych, mediana czasu klatki, przycinki na minutę, temperatury, zegary, moc, pamięć i koszt samego rejestratora. Zielony znaczy lepiej, czerwony gorzej (różnice powyżej 2%). Podsumowanie na dole mówi, o ile procent zmieniła się wydajność (średni FPS) i płynność (1% najgorszych). Esc cofa o krok, q zamyka menu. „Klatki” dłuższe niż 5 s (uśpiona lub zminimalizowana gra) są pomijane.
 
 ![Porównanie dwóch sesji](docs/results-pl.png)
 

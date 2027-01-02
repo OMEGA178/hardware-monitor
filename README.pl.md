@@ -45,6 +45,8 @@ Zapisuje klatki w grze (MangoHud) razem z temperaturami i obciążeniem komputer
 
 ![Menu rejestratora](docs/menu-pl.png)
 
+*Funkcje są stale dodawane, więc wygląd menu może się różnić od zrzutów ekranu.*
+
 ### Wyniki
 Średni FPS, 1% i 0,1% najgorszych, mediana czasu klatki, przycinki na minutę, temperatury, zegary, moc, pamięć i koszt samego rejestratora. Zielony znaczy lepiej, czerwony gorzej (różnice powyżej 2%). Każda sekcja ma krótkie objaśnienie. Esc cofa o krok, q zamyka menu. „Klatki” dłuższe niż 5 s (uśpiona lub zminimalizowana gra) są pomijane.
 
@@ -57,6 +59,11 @@ Porównasz dwie ostatnie sesje albo zaznaczysz własne, **od 2 do 4**. Przy trze
 ![Porównanie czterech sesji](docs/compare4-pl.png)
 
 *Dane przykładowe.*
+
+**Cztery ostatnie sesje** porównuje do czterech najnowszych nagrań. W **Wybranych sesjach** Enter zaznacza sesję, a P porównuje.
+
+### Przechowywanie nagrań
+Menu może kasować nagrania starsze niż 7–90 dni albo zostawiać tylko 5–50 najnowszych sesji. Obie opcje są domyślnie wyłączone. Jeśli ustawienie skasowałoby istniejące pliki, menu najpierw pyta; skasowanych plików nie da się odzyskać. Czyszczenie działa po grze i przy otwarciu menu.
 
 ### Automatyczne nagrywanie
 - **Każda gra Steam**: jeden przełącznik w menu.

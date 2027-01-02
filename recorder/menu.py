@@ -59,7 +59,7 @@ def podsumowanie():
         return tr("Brak sesji.")
     return f"{tr('Sesje')}: {len(pliki)}  ·  {tr('ostatnia')}: {porownaj.data(pliki[-1]):%d.%m %H:%M}"
 
-def wybierz(podtytul, pozycje, start=0, glowne=False):
+def wybierz(podtytul, pozycje, start=0, glowne=False, skroty={}):
     """pozycje: (naglowek sekcji lub None, nazwa, opis). Zwraca numer albo None."""
     i = start
     while True:
@@ -84,6 +84,8 @@ def wybierz(podtytul, pozycje, start=0, glowne=False):
             return None
         if k in ZAMKNIJ:
             sys.exit(0)
+        if k.lower() in skroty:
+            return skroty[k.lower()]
         if k in ("\x1b[A", "k"):
             i = (i - 1) % len(pozycje)
         elif k in ("\x1b[B", "j"):
@@ -162,19 +164,21 @@ def wybrane():
     pliki = porownaj.pliki_sesji()[::-1][:9]
     if len(pliki) < 2:
         return pokaz(tr("Porównaj wybrane sesje"), lambda: pisz(tr("Potrzebne są dwie sesje z co najmniej 30 s gry.")))
-    zaznaczone, i = set(), 0
+    zaznaczone, i = set(), 1
     while True:
-        pozycje = [(None, ("[x] " if p in zaznaczone else "[ ] ") + porownaj.opis(p), "") for p in pliki]
-        pozycje.append((" ", f"{tr('Porównaj zaznaczone')} ({len(zaznaczone)}/4)", ""))
-        w = wybierz(tr("Enter – zaznacz od 2 do 4 sesji"), pozycje, i)
+        # przycisk na górze, żeby zawsze było go widać
+        pozycje = [(None, f"▶ {tr('Porównaj zaznaczone')} ({len(zaznaczone)}/4)", tr("Zaznacz od 2 do 4 sesji"))]
+        pozycje += [(None, ("[x] " if p in zaznaczone else "[ ] ") + porownaj.opis(p), "") for p in pliki]
+        w = wybierz(tr("Enter – zaznacz,  P – porównaj"), pozycje, i, skroty={"p": 0})
         if w is None:
             return
-        i = w
-        if w < len(pliki):
-            if pliki[w] in zaznaczone:
-                zaznaczone.remove(pliki[w])
+        if w:
+            i = w
+            p = pliki[w - 1]
+            if p in zaznaczone:
+                zaznaczone.remove(p)
             elif len(zaznaczone) < 4:
-                zaznaczone.add(pliki[w])
+                zaznaczone.add(p)
         elif len(zaznaczone) >= 2:
             wszystkie = porownaj.pliki_sesji()
             numery = tuple(sorted(wszystkie.index(p) + 1 for p in zaznaczone))  # od najstarszej
@@ -223,6 +227,22 @@ def stan_auto():
 def opis_auto():
     o = stan_auto()
     return tr(o) % len(steam.brakujace()) if "%d" in o else tr(o)
+
+def ustaw_retencje(klucz, nazwa, wartosci):
+    u = porownaj.retencja()
+    pozycje = [(None, tr("wyłączone") if not v else str(v), "") for v in wartosci]
+    w = wybierz(tr(nazwa), pozycje, wartosci.index(u[klucz]) if u[klucz] in wartosci else 0)
+    if w is None:
+        return
+    nowe = dict(u, **{klucz: wartosci[w]})
+    pliki = porownaj.do_usuniecia(nowe)
+    if pliki:
+        mb = sum(os.path.getsize(p) for p in pliki) / 1e6
+        pytanie = f"{tr('Do skasowania teraz (bez możliwości cofnięcia)')}: {len(pliki)} CSV, {mb:.0f} MB"
+        if wybierz(pytanie, [(None, tr("Nie, zostaw jak jest"), pytanie), (None, tr("Tak, skasuj i zapisz ustawienie"), pytanie)]) != 1:
+            return
+    (DIR / "retencja.json").write_text(json.dumps(nowe))
+    porownaj.posprzataj()
 
 def tryb_nakladki():
     if (DIR / "bez-nakladki").exists():
@@ -282,12 +302,15 @@ def menu():
         return start() if sys.argv[1] == "start" else stop()
     if sys.argv[1:2] == ["compare"]:
         porownanie()
+    porownaj.posprzataj()
     i = 0
     while True:
         tryb = tryb_nakladki()
         akcje = [("NAGRYWANIE", "Zatrzymaj nagrywanie" if aktywny() else "Nagrywaj", "Klatki w grze i temperatury komputera naraz",
                   lambda: pokaz(tr("NAGRYWANIE"), stop if aktywny() else start)),
                  ("WYNIKI", "Dwie ostatnie sesje", "Klatki na sekundę, przycięcia i temperatury: co lepsze, co gorsze", porownanie),
+                 (None, "Cztery ostatnie sesje", "Do czterech nagrań obok siebie",
+                  lambda: pokaz(tr("Porównanie"), lambda: porownaj.porownaj(szer=szerokosc(), ile=4))),
                  (None, "Wybrane sesje", "Zaznaczasz od 2 do 4 sesji", wybrane),
                  (None, "Lista sesji", "Daty i czas trwania nagrań", lambda: pokaz(tr("Lista sesji"), lambda: porownaj.lista())),
                  ("USTAWIENIA", "Ustawienie gry", "Raz na grę: linijka do opcji uruchamiania w Steam", lambda: pokaz("Steam", opcja_steam)),
@@ -297,8 +320,15 @@ def menu():
                  (None, "Test kosztu nakładki", "Ok. 30 s, bez gry: ile czasu zabiera licznik", lambda: pokaz(tr("Test kosztu nakładki"), test_kosztu))]
         wszystkie = steam.ustawienia()["wszystkie"]
         opis = opis_auto()
-        akcje[4:4] = [("AUTOMATYCZNE NAGRYWANIE", "Każda gra Steam: " + ("włączone" if wszystkie else "wyłączone"), opis, przelacz_wszystkie),
+        akcje[5:5] = [("AUTOMATYCZNE NAGRYWANIE", "Każda gra Steam: " + ("włączone" if wszystkie else "wyłączone"), opis, przelacz_wszystkie),
                       (None, "Wybierz gry", opis, wybor_gier)]
+        u = porownaj.retencja()
+        akcje += [("PRZECHOWYWANIE NAGRAŃ", tr("Usuwaj po dniach") + ": " + str(u["dni"] or tr("wyłączone")),
+                   "Starsze nagrania są kasowane same",
+                   lambda: ustaw_retencje("dni", "Usuwaj po dniach", [0, 7, 14, 30, 60, 90])),
+                  (None, tr("Limit liczby sesji") + ": " + str(u["sesje"] or tr("wyłączone")),
+                   "Po przekroczeniu limitu znikają najstarsze",
+                   lambda: ustaw_retencje("sesje", "Limit liczby sesji", [0, 5, 10, 20, 50]))]
         w = wybierz(podsumowanie(), [(tr(s) if s else None, tr(n), tr(o) if o else "") for s, n, o, _ in akcje], i, glowne=True)
         if w is None:
             return

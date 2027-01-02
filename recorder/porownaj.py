@@ -12,6 +12,17 @@ AKCENT, SZARY, GRUBY, ZIELONY, CZERWONY, ODWR, RESET = (
     if sys.stdout.isatty() else ("",) * 7)
 
 EN = {
+    'Zaznacz od 2 do 4 sesji': 'Mark 2 to 4 sessions',
+    'Enter – zaznacz,  P – porównaj': 'Enter – mark,  P – compare',
+    'PRZECHOWYWANIE NAGRAŃ': 'KEEPING RECORDINGS',
+    'Usuwaj po dniach': 'Delete after days',
+    'Limit liczby sesji': 'Session limit',
+    'Starsze nagrania są kasowane same': 'Older recordings are deleted automatically',
+    'Po przekroczeniu limitu znikają najstarsze': 'Over the limit the oldest ones are removed',
+    'wyłączone': 'off',
+    'Do skasowania teraz (bez możliwości cofnięcia)': 'To be deleted now (cannot be undone)',
+    'Nie, zostaw jak jest': 'No, keep as is',
+    'Tak, skasuj i zapisz ustawienie': 'Yes, delete and save the setting',
     'KOSZT NAKŁADKI I REJESTRATORA': 'OVERLAY AND RECORDER COST',
     'Rejestrator: CPU [% wątku]': 'Recorder: CPU [% thread]',
     'Rejestrator: RAM [MB]': 'Recorder: RAM [MB]',
@@ -75,6 +86,8 @@ EN = {
     'PORÓWNANIE': 'COMPARE',
     'POMIAR': 'RECORDING',
     'Dwie ostatnie sesje': 'Last two sessions',
+    'Cztery ostatnie sesje': 'Last four sessions',
+    'Do czterech nagrań obok siebie': 'Up to four recordings side by side',
     'Wybrane sesje': 'Chosen sessions',
     'Klatki na sekundę, przycięcia i temperatury: co lepsze, co gorsze': 'FPS, stutters and temperatures: what got better or worse',
     'Zaznaczasz od 2 do 4 sesji': 'Tick 2 to 4 sessions',
@@ -236,6 +249,40 @@ def pliki_sesji():
     return sorted((p for p in glob.glob(KAT + "/*.csv")
                    if not os.path.basename(p).startswith("komputer_") and not p.endswith("summary.csv")), key=data)
 
+# automatyczne usuwanie starych nagrań; 0 = wyłączone
+def retencja():
+    try:
+        with open(KAT + "/retencja.json") as f:
+            u = json.load(f)
+        return {"dni": int(u.get("dni", 0)), "sesje": int(u.get("sesje", 0))}
+    except (OSError, ValueError, TypeError, AttributeError):
+        return {"dni": 0, "sesje": 0}
+
+def do_usuniecia(u):
+    """Pliki do skasowania przy ustawieniach u. Świeżo zapisywanych (2 min) nie rusza."""
+    teraz = dt.datetime.now()
+    sesje = pliki_sesji()
+    komp = glob.glob(KAT + "/komputer_*.csv")
+    stare = set()
+    if u["dni"]:
+        granica = teraz - dt.timedelta(days=u["dni"])
+        stare |= {p for p in sesje + komp if data(p) < granica}
+    if u["sesje"] and len(sesje) > u["sesje"]:
+        stare |= set(sesje[:-u["sesje"]])
+        # temperatury: wszystko, co skończyło się przed najstarszą zostawioną sesją
+        prog = data(sesje[-u["sesje"]]).timestamp()
+        stare |= {p for p in komp if os.path.getmtime(p) < prog}
+    stare |= {p[:-4] + "_summary.csv" for p in stare if os.path.exists(p[:-4] + "_summary.csv")}
+    return sorted(p for p in stare if teraz.timestamp() - os.path.getmtime(p) > 120)
+
+def posprzataj():
+    for p in do_usuniecia(retencja()):
+        for plik in (p, f"{KAT}/.cache/{os.path.basename(p)}.json"):
+            try:
+                os.remove(plik)
+            except FileNotFoundError:
+                pass
+
 def opis(p):
     """np. 30.12 20:55 · World of Tanks · 15 min"""
     gra = os.path.basename(p)[:-24]
@@ -305,7 +352,7 @@ def tabela_wielu(para, szer, pisz):
     for linia in koszt_nakladki(wyniki[-1]["Czas klatki, mediana [ms]"][0]):
         pisz(SZARY + linia + RESET)
 
-def porownaj(numery=None, margines="", szer=None):
+def porownaj(numery=None, margines="", szer=None, ile=2):
     szer = min(64, szer or shutil.get_terminal_size().columns - 2)
     pliki, komp = pliki_sesji(), None
     komp = komputer()
@@ -317,7 +364,7 @@ def porownaj(numery=None, margines="", szer=None):
             s = sesja(p, komp)
             if s:
                 para.insert(0, (p, s))
-            if len(para) == 2:
+            if len(para) == ile:
                 break
     pisz = lambda tekst="": print(margines + tekst)
     if len(para) < 2 or not all(s for _, s in para):
@@ -359,7 +406,9 @@ def porownaj(numery=None, margines="", szer=None):
         pisz(SZARY + linia + RESET)
 
 def main():
-    if "-l" in sys.argv:
+    if "--sprzataj" in sys.argv:
+        posprzataj()
+    elif "-l" in sys.argv:
         lista()
     else:
         porownaj(tuple(int(a) for a in sys.argv[1:5]) if len(sys.argv) > 2 else None)

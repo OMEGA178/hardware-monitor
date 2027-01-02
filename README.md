@@ -45,6 +45,8 @@ Records game frames (MangoHud) together with temperatures and system load, then 
 
 ![Recorder menu](docs/menu-en.png)
 
+*Features are added all the time, so the menu may look different from the screenshots.*
+
 ### Results
 Average FPS, 1% and 0.1% lows, median frame time, stutters per minute, temperatures, clocks, power, memory and the cost of the recorder itself. Green means better, red means worse (differences over 2%). Each section has a one-line explanation. Esc goes back one step, q closes the menu. "Frames" longer than 5 s (a suspended or minimised game) are left out.
 
@@ -57,6 +59,11 @@ Compare the last two sessions, or tick **2 to 4** of your own. With three or fou
 ![Comparison of four sessions](docs/compare4-en.png)
 
 *Sample data.*
+
+**Last four sessions** compares up to four of the newest recordings. In **Chosen sessions**, Enter ticks a session and P compares.
+
+### Keeping recordings
+The menu can delete recordings older than 7–90 days, or keep only the newest 5–50 sessions. Both are off by default. If a setting would delete existing files, the menu asks first; deleted files cannot be restored. Cleanup runs after a game and when the menu opens.
 
 ### Automatic recording
 - **Every Steam game**: one switch in the menu.

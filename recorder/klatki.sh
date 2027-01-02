@@ -25,4 +25,6 @@ fi
 if [ -n "$record" ]; then mangohud "$@"; else "$@"; fi
 code=$?
 [ -n "$ours" ] && systemctl --user stop pomiary
+# delete old recordings as set in the menu (off by default)
+python3 "$dir/porownaj.py" --sprzataj >/dev/null 2>&1
 exit $code
